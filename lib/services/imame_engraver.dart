@@ -30,6 +30,8 @@ class ImameEngraver {
         return 'assets/textures/bg_bordo_kadife.jpg';
       case StudioBackdrop.turquoiseCini:
         return 'assets/textures/bg_turkuaz_cini.jpg';
+      case StudioBackdrop.fajrSky:
+        return 'assets/textures/bg_fecir.jpg';
       case StudioBackdrop.velvet:
       case StudioBackdrop.oled:
       case StudioBackdrop.walnut:

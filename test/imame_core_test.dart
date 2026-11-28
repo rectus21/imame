@@ -525,7 +525,7 @@ void main() {
       expect(TesbihatStage.forRound(3).stageNumber, 1);
     });
 
-    test('StudioBackdrop exposes all 9 studio surfaces with unique shader indices', () {
+    test('StudioBackdrop exposes all 10 studio surfaces with unique shader indices', () {
       expect(
         StudioBackdrop.values.map((b) => b.id),
         [
@@ -538,16 +538,18 @@ void main() {
           'lacivert_mermer',
           'bordo_kadife',
           'turkuaz_cini',
+          'fecir_gokyuzu',
         ],
       );
       final indices = StudioBackdrop.values.map((b) => b.shaderIndex).toSet();
-      expect(indices, {0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0});
+      expect(indices, {0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0});
       expect(StudioBackdrop.fromId('marble'), StudioBackdrop.marble);
       expect(StudioBackdrop.fromId('cini'), StudioBackdrop.cini);
       expect(StudioBackdrop.fromId('emerald'), StudioBackdrop.emerald);
       expect(StudioBackdrop.fromId('lacivert_mermer'), StudioBackdrop.navyMarble);
       expect(StudioBackdrop.fromId('bordo_kadife'), StudioBackdrop.burgundyVelvet);
       expect(StudioBackdrop.fromId('turkuaz_cini'), StudioBackdrop.turquoiseCini);
+      expect(StudioBackdrop.fromId('fecir_gokyuzu'), StudioBackdrop.fajrSky);
       expect(StudioBackdrop.fromId('mihrab'), StudioBackdrop.velvet);
       expect(StudioBackdrop.fromId('unknown'), StudioBackdrop.velvet);
     });
@@ -786,6 +788,7 @@ void main() {
         'assets/textures/bg_lacivert_mermer.jpg',
         'assets/textures/bg_bordo_kadife.jpg',
         'assets/textures/bg_turkuaz_cini.jpg',
+        'assets/textures/bg_fecir.jpg',
       ]) {
         final f = File(asset);
         expect(f.existsSync(), isTrue, reason: 'Missing backdrop $asset');
@@ -811,6 +814,10 @@ void main() {
       expect(
         ImameEngraver.backdropAssetPath(StudioBackdrop.turquoiseCini),
         'assets/textures/bg_turkuaz_cini.jpg',
+      );
+      expect(
+        ImameEngraver.backdropAssetPath(StudioBackdrop.fajrSky),
+        'assets/textures/bg_fecir.jpg',
       );
       expect(ImameEngraver.backdropAssetPath(StudioBackdrop.velvet), isNull);
       expect(ImameEngraver.backdropAssetPath(StudioBackdrop.oled), isNull);

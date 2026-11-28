@@ -144,39 +144,45 @@ void main() {
     bg = (slate * (0.24 + 0.86 * spotPool) * uLightColor + uBgTint * spotPool * 0.35) * vig;
     surfaceShadowStrength = 0.80;
   } else if (uBackdrop >= 3.5) {
-    // 4..8: photographic backdrop textures (all normalized to 768x1376)
-    //   4 İznik Çini · 5 Zümrüt Kadife · 6 Lacivert Mermer · 7 Bordo Kadife · 8 Turkuaz Çini
-    float gammaK = 1.80;
-    float vigBase = 0.70;
-    float lightBase = 0.60;
-    float lightGain = 0.52;
-    float tintK = 0.14;
-    surfaceShadowStrength = 0.78;
+    // 4..9: photographic backdrop textures (4=768x1376, 5..9=864x1536 sharp)
+    //   4 İznik Çini · 5 Zümrüt Kadife · 6 Lacivert Mermer · 7 Bordo Kadife · 8 Turkuaz Çini · 9 Fecir Gökyüzü
+    float gammaK = 1.62;
+    float vigBase = 0.74;
+    float lightBase = 0.66;
+    float lightGain = 0.46;
+    float tintK = 0.12;
+    float imgAspect = 0.5625;
+    surfaceShadowStrength = 0.76;
     if (uBackdrop < 4.5) {
-      gammaK = 1.85; vigBase = 0.68; lightBase = 0.56; lightGain = 0.54; tintK = 0.16;
+      gammaK = 1.72; vigBase = 0.72; lightBase = 0.62; lightGain = 0.48; tintK = 0.14;
+      imgAspect = 0.55814;
       surfaceShadowStrength = 0.84;
     } else if (uBackdrop >= 5.5 && uBackdrop < 6.5) {
-      // Lacivert Mermer: keep glowing gold veins calm so beads stay the hero
-      gammaK = 1.90; vigBase = 0.64; lightBase = 0.54; lightGain = 0.50; tintK = 0.12;
-      surfaceShadowStrength = 0.82;
+      // Lacivert Mermer: bright gold veins & sharp cobalt mist
+      gammaK = 1.60; vigBase = 0.72; lightBase = 0.64; lightGain = 0.46; tintK = 0.10;
+      surfaceShadowStrength = 0.78;
     } else if (uBackdrop >= 6.5 && uBackdrop < 7.5) {
       // Bordo Kadife & sırma işleme
-      gammaK = 1.78; vigBase = 0.70; lightBase = 0.60; lightGain = 0.52; tintK = 0.14;
-      surfaceShadowStrength = 0.76;
-    } else if (uBackdrop >= 7.5) {
-      // Turkuaz Çini: bright & busy glaze -> deeper gamma, stronger vignette
-      gammaK = 2.45; vigBase = 0.46; lightBase = 0.34; lightGain = 0.42; tintK = 0.08;
-      surfaceShadowStrength = 0.88;
+      gammaK = 1.58; vigBase = 0.74; lightBase = 0.66; lightGain = 0.46; tintK = 0.12;
+      surfaceShadowStrength = 0.74;
+    } else if (uBackdrop >= 7.5 && uBackdrop < 8.5) {
+      // Turkuaz Çini: bright & crisp ceramic tile center with shaded header band
+      gammaK = 1.88; vigBase = 0.62; lightBase = 0.52; lightGain = 0.44; tintK = 0.08;
+      surfaceShadowStrength = 0.84;
+    } else if (uBackdrop >= 8.5) {
+      // Fecir Gökyüzü: dawn sky clouds & warm horizon
+      gammaK = 1.55; vigBase = 0.76; lightBase = 0.68; lightGain = 0.40; tintK = 0.10;
+      surfaceShadowStrength = 0.68;
     }
-    vec2 texUv = coverUv(uv, uSize, 0.55814);
+    vec2 texUv = coverUv(uv, uSize, imgAspect);
     vec3 rawTex = texture(uBackdropTex, texUv).rgb;
     vec3 linTex = pow(max(rawTex, vec3(0.0)), vec3(gammaK));
     float artVig = vigBase + (1.0 - vigBase) * radialVig;
     float lightMod = lightBase + lightGain * spotPool;
     bg = (linTex * lightMod * uLightColor + uBgTint * spotPool * tintK) * artVig;
-    if (uBackdrop >= 7.5) {
-      // Turkuaz Çini: extra header band shade so ivory title & counter stay crisp
-      bg *= mix(0.42, 1.0, smoothstep(0.03, 0.21, uv.y));
+    if (uBackdrop >= 7.5 && uBackdrop < 8.5) {
+      // Turkuaz Çini: targeted header band shade while center tile stays crisp
+      bg *= mix(0.48, 1.0, smoothstep(0.03, 0.20, uv.y));
     }
   } else {
     // 0: Siyah Kadife (Obsidian Velvet + micro-nap sheen + subtle theme separation aura)

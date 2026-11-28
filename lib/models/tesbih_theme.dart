@@ -108,6 +108,13 @@ enum StudioBackdrop {
     labelEn: 'Turquoise Tile',
     swatchColor: Color(0xFF1A8C98),
     shaderIndex: 8.0,
+  ),
+  fajrSky(
+    id: 'fecir_gokyuzu',
+    labelTr: 'Fecir Gökyüzü',
+    labelEn: 'Dawn Sky',
+    swatchColor: Color(0xFF8C3B5E),
+    shaderIndex: 9.0,
   );
 
   const StudioBackdrop({
