@@ -1,0 +1,52 @@
+name: tesbih_3d
+description: "İmame — Tam 3D PBR Tesbih Uygulaması"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.5.6
+  audioplayers: ^6.8.1
+  sensors_plus: ^6.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  shaders:
+    - shaders/cord.frag
+    - shaders/bead.frag
+    - shaders/imame.frag
+    - shaders/tassel.frag
+
+  assets:
+    - assets/textures/
+    - assets/sounds/oltu/
+    - assets/sounds/kehribar/
+    - assets/sounds/kuka/
+    - assets/sounds/yesim/
+    - assets/sounds/lapis/
+
+  fonts:
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Regular.ttf
+        - asset: assets/fonts/Amiri-Bold.ttf
+          weight: 700
+    - family: Marcellus
+      fonts:
+        - asset: assets/fonts/Marcellus-Regular.ttf
+    - family: CormorantGaramond
+      fonts:
+        - asset: assets/fonts/CormorantGaramond-Regular.ttf
+        - asset: assets/fonts/CormorantGaramond-Italic.ttf
+          style: italic

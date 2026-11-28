@@ -1,0 +1,457 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../models/engraving_config.dart';
+import '../models/tesbih_theme.dart';
+import '../services/tesbih_physics.dart';
+
+/// Pre-compiled bundle of the 4 analytic GLSL fragment shaders.
+class TasbeehShaders {
+  const TasbeehShaders({
+    required this.cordProgram,
+    required this.beadProgram,
+    required this.imameProgram,
+    required this.tasselProgram,
+  });
+
+  final ui.FragmentProgram cordProgram;
+  final ui.FragmentProgram beadProgram;
+  final ui.FragmentProgram imameProgram;
+  final ui.FragmentProgram tasselProgram;
+
+  static Future<TasbeehShaders> load() async {
+    final programs = await Future.wait([
+      ui.FragmentProgram.fromAsset('shaders/cord.frag'),
+      ui.FragmentProgram.fromAsset('shaders/bead.frag'),
+      ui.FragmentProgram.fromAsset('shaders/imame.frag'),
+      ui.FragmentProgram.fromAsset('shaders/tassel.frag'),
+    ]);
+    return TasbeehShaders(
+      cordProgram: programs[0],
+      beadProgram: programs[1],
+      imameProgram: programs[2],
+      tasselProgram: programs[3],
+    );
+  }
+}
+
+class TasbeehCanvas extends StatelessWidget {
+  const TasbeehCanvas({
+    super.key,
+    required this.shaders,
+    required this.physics,
+    required this.repaint,
+    required this.theme,
+    required this.engraving,
+    required this.tasselStyle,
+    required this.tasselTip,
+    required this.atmosphere,
+    required this.backdrop,
+    required this.cordColor,
+    required this.cutStyle,
+    required this.inlayEnabled,
+    required this.tiltX,
+    required this.tiltY,
+    required this.patinaLevel,
+    required this.stoneImage,
+    required this.glyphMaskImage,
+    this.backdropImage,
+  });
+
+  final TasbeehShaders shaders;
+  final TesbihPhysics physics;
+  final Listenable repaint;
+  final TesbihTheme theme;
+  final EngravingConfig engraving;
+  final TasselStyle tasselStyle;
+  final TasselTip tasselTip;
+  final StudioAtmosphere atmosphere;
+  final StudioBackdrop backdrop;
+  final CordColorOption cordColor;
+  final BeadCutStyle cutStyle;
+  final bool inlayEnabled;
+  final double tiltX;
+  final double tiltY;
+  final double patinaLevel;
+  final ui.Image stoneImage;
+  final ui.Image glyphMaskImage;
+  final ui.Image? backdropImage;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _TasbeehPainter(
+        shaders: shaders,
+        physics: physics,
+        repaint: repaint,
+        theme: theme,
+        engraving: engraving,
+        tasselStyle: tasselStyle,
+        tasselTip: tasselTip,
+        atmosphere: atmosphere,
+        backdrop: backdrop,
+        cordColor: cordColor,
+        cutStyle: cutStyle,
+        inlayEnabled: inlayEnabled,
+        tiltX: tiltX,
+        tiltY: tiltY,
+        patinaLevel: patinaLevel,
+        stoneImage: stoneImage,
+        glyphMaskImage: glyphMaskImage,
+        backdropImage: backdropImage,
+      ),
+      size: Size.infinite,
+    );
+  }
+}
+
+class _TasbeehPainter extends CustomPainter {
+  _TasbeehPainter({
+    required this.shaders,
+    required this.physics,
+    required Listenable repaint,
+    required this.theme,
+    required this.engraving,
+    required this.tasselStyle,
+    required this.tasselTip,
+    required this.atmosphere,
+    required this.backdrop,
+    required this.cordColor,
+    required this.cutStyle,
+    required this.inlayEnabled,
+    required this.tiltX,
+    required this.tiltY,
+    required this.patinaLevel,
+    required this.stoneImage,
+    required this.glyphMaskImage,
+    this.backdropImage,
+  }) : super(repaint: repaint);
+
+  final TasbeehShaders shaders;
+  final TesbihPhysics physics;
+  final TesbihTheme theme;
+  final EngravingConfig engraving;
+  final TasselStyle tasselStyle;
+  final TasselTip tasselTip;
+  final StudioAtmosphere atmosphere;
+  final StudioBackdrop backdrop;
+  final CordColorOption cordColor;
+  final BeadCutStyle cutStyle;
+  final bool inlayEnabled;
+  final double tiltX;
+  final double tiltY;
+  final double patinaLevel;
+  final ui.Image stoneImage;
+  final ui.Image glyphMaskImage;
+  final ui.Image? backdropImage;
+
+  double get _materialId {
+    switch (theme.id) {
+      case 'oltu':
+        return 0.0;
+      case 'yesim':
+        return 2.0;
+      case 'bal_kehribar':
+        return 3.0;
+      case 'damla_kehribar':
+        return 4.0;
+      case 'kuka':
+        return 5.0;
+      case 'lapis':
+        return 6.0;
+      case 'akik':
+        return 7.0;
+      case 'firuze':
+        return 8.0;
+      case 'kaplan_gozu':
+        return 9.0;
+      case 'sedef':
+        return 10.0;
+      case 'ametist':
+        return 11.0;
+      case 'pelesenk':
+        return 12.0;
+      case 'visne_kehribar':
+        return 13.0;
+      case 'kehribar':
+      default:
+        return 1.0;
+    }
+  }
+
+  List<double> _lerpRgb01(List<int> a, List<int> b, double t) => [
+        (a[0] + (b[0] - a[0]) * t) / 255.0,
+        (a[1] + (b[1] - a[1]) * t) / 255.0,
+        (a[2] + (b[2] - a[2]) * t) / 255.0,
+      ];
+
+  List<double> get _cordRgb {
+    final overrideRgb = cordColor.rgb;
+    if (overrideRgb != null) return overrideRgb;
+    switch (tasselStyle) {
+      case TasselStyle.goldSystem:
+        return const [0.46, 0.36, 0.16];
+      case TasselStyle.silk:
+        return const [0.16, 0.16, 0.18];
+      case TasselStyle.silverKazaz:
+        return const [0.40, 0.42, 0.46];
+    }
+  }
+
+  List<double> get _causticTintRgb {
+    switch (theme.id) {
+      case 'kehribar':
+        return const [0.95, 0.16, 0.02];
+      case 'bal_kehribar':
+        return const [1.00, 0.68, 0.08];
+      case 'damla_kehribar':
+        return const [0.98, 0.78, 0.28];
+      case 'yesim':
+        return const [0.06, 0.34, 0.16];
+      case 'lapis':
+        return const [0.04, 0.12, 0.36];
+      case 'akik':
+        return const [0.65, 0.08, 0.04];
+      case 'firuze':
+        return const [0.04, 0.22, 0.24];
+      case 'kaplan_gozu':
+        return const [0.35, 0.20, 0.03];
+      case 'sedef':
+        return const [0.32, 0.30, 0.28];
+      case 'ametist':
+        return const [0.55, 0.16, 0.92];
+      case 'visne_kehribar':
+        return const [0.85, 0.09, 0.24];
+      case 'pelesenk':
+      case 'kuka':
+      case 'oltu':
+      default:
+        return const [0.0, 0.0, 0.0];
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 1 || size.height <= 1) return;
+
+    final frame = physics.computeFrame(
+      width: size.width,
+      height: size.height,
+      themeId: theme.id,
+      cutStyle: cutStyle,
+    );
+
+    final baseRgb =
+        _lerpRgb01(theme.stoneBaseRgb, theme.patinaBaseRgb, patinaLevel);
+    final grainRgb =
+        _lerpRgb01(theme.stoneGrainRgb, theme.patinaGrainRgb, patinaLevel);
+    final matId = _materialId;
+    final metalType = engraving.metal.index.toDouble();
+
+    final lx = -0.54 + tiltX * 0.65;
+    final ly = -0.58 + tiltY * 0.45;
+    const lz = 0.61;
+    final lLen = math.sqrt(lx * lx + ly * ly + lz * lz);
+    final lDir = [lx / lLen, ly / lLen, lz / lLen];
+    final lCol = atmosphere.lightColor;
+    final bgTint = atmosphere.bgTint;
+
+    // 1. Background studio pool + braided chiaroscuro cord + cast shadows & caustics
+    final cordShader = shaders.cordProgram.fragmentShader();
+    final cordCol = _cordRgb;
+    final imameItem = frame.imame;
+    final hideBelowY =
+        imameItem != null ? imameItem.cy : size.height + 100.0;
+    cordShader
+      ..setFloat(0, size.width)
+      ..setFloat(1, size.height)
+      ..setFloat(2, frame.cordTravelPx)
+      ..setFloat(3, cordCol[0])
+      ..setFloat(4, cordCol[1])
+      ..setFloat(5, cordCol[2])
+      ..setFloat(6, frame.cordWidth)
+      ..setFloat(7, frame.cordX)
+      ..setFloat(8, frame.spotY)
+      ..setFloat(9, hideBelowY);
+
+    var idx = 10;
+    for (var i = 0; i < 4; i++) {
+      if (i < frame.occlusions.length) {
+        final o = frame.occlusions[i];
+        cordShader
+          ..setFloat(idx++, o.x)
+          ..setFloat(idx++, o.y)
+          ..setFloat(idx++, o.rx)
+          ..setFloat(idx++, o.ry);
+      } else {
+        cordShader
+          ..setFloat(idx++, 0.0)
+          ..setFloat(idx++, 0.0)
+          ..setFloat(idx++, 0.0)
+          ..setFloat(idx++, 0.0);
+      }
+    }
+    final causticTint = _causticTintRgb;
+    cordShader
+      ..setFloat(26, causticTint[0])
+      ..setFloat(27, causticTint[1])
+      ..setFloat(28, causticTint[2])
+      ..setFloat(29, lDir[0])
+      ..setFloat(30, lDir[1])
+      ..setFloat(31, lDir[2])
+      ..setFloat(32, lCol[0])
+      ..setFloat(33, lCol[1])
+      ..setFloat(34, lCol[2])
+      ..setFloat(35, bgTint[0])
+      ..setFloat(36, bgTint[1])
+      ..setFloat(37, bgTint[2])
+      ..setFloat(38, backdrop.shaderIndex)
+      ..setFloat(39, theme.inkAccent.r)
+      ..setFloat(40, theme.inkAccent.g)
+      ..setFloat(41, theme.inkAccent.b)
+      ..setImageSampler(0, backdropImage ?? stoneImage);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      Paint()..shader = cordShader,
+    );
+
+    // 2. Analytic ray-traced stone beads & durak spacers
+    for (final b in frame.beads) {
+      final beadShader = shaders.beadProgram.fragmentShader();
+      beadShader
+        ..setFloat(0, size.width)
+        ..setFloat(1, size.height)
+        ..setFloat(2, b.cx)
+        ..setFloat(3, b.cy)
+        ..setFloat(4, b.rx)
+        ..setFloat(5, b.ry)
+        ..setFloat(6, b.shape.index.toDouble())
+        ..setFloat(7, b.spin)
+        ..setFloat(8, matId)
+        ..setFloat(9, b.isDurak ? 1.0 : 0.0)
+        ..setFloat(10, metalType)
+        ..setFloat(11, patinaLevel)
+        ..setFloat(12, b.proxTop)
+        ..setFloat(13, b.proxBot)
+        ..setFloat(14, baseRgb[0])
+        ..setFloat(15, baseRgb[1])
+        ..setFloat(16, baseRgb[2])
+        ..setFloat(17, grainRgb[0])
+        ..setFloat(18, grainRgb[1])
+        ..setFloat(19, grainRgb[2])
+        ..setFloat(20, b.blurZ)
+        ..setFloat(21, inlayEnabled ? 1.0 : 0.0)
+        ..setFloat(22, lDir[0])
+        ..setFloat(23, lDir[1])
+        ..setFloat(24, lDir[2])
+        ..setFloat(25, lCol[0])
+        ..setFloat(26, lCol[1])
+        ..setFloat(27, lCol[2])
+        ..setImageSampler(0, stoneImage);
+
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(b.cx, b.cy),
+          width: b.rx * 2.0 + 12.0,
+          height: b.ry * 2.0 + 12.0,
+        ),
+        Paint()..shader = beadShader,
+      );
+    }
+
+    // 3. Articulated swinging tassel
+    final tassel = frame.tassel;
+    if (tassel != null) {
+      final tasselShader = shaders.tasselProgram.fragmentShader();
+      tasselShader
+        ..setFloat(0, size.width)
+        ..setFloat(1, size.height)
+        ..setFloat(2, tassel.pivotX)
+        ..setFloat(3, tassel.pivotY)
+        ..setFloat(4, tassel.angle)
+        ..setFloat(5, tassel.scale)
+        ..setFloat(6, tasselStyle.index.toDouble())
+        ..setFloat(7, tasselTip.index.toDouble())
+        ..setFloat(8, tassel.focusAlpha)
+        ..setFloat(9, lDir[0])
+        ..setFloat(10, lDir[1])
+        ..setFloat(11, lDir[2])
+        ..setFloat(12, lCol[0])
+        ..setFloat(13, lCol[1])
+        ..setFloat(14, lCol[2]);
+
+      canvas.drawRect(
+        Rect.fromLTWH(
+          tassel.pivotX - tassel.scale * 0.65,
+          tassel.pivotY - 12.0,
+          tassel.scale * 1.30,
+          tassel.scale * 1.54,
+        ),
+        Paint()..shader = tasselShader,
+      );
+    }
+
+    // 4. Sculpted Ottoman Imame with gold/silver milgrain collars & engraving
+    final imame = frame.imame;
+    if (imame != null) {
+      final imameShader = shaders.imameProgram.fragmentShader();
+      imameShader
+        ..setFloat(0, size.width)
+        ..setFloat(1, size.height)
+        ..setFloat(2, imame.cx)
+        ..setFloat(3, imame.cy)
+        ..setFloat(4, imame.halfW)
+        ..setFloat(5, imame.halfH)
+        ..setFloat(6, imame.spin)
+        ..setFloat(7, matId)
+        ..setFloat(8, metalType)
+        ..setFloat(9, engraving.craftMode == CraftMode.embossed ? 1.0 : -1.0)
+        ..setFloat(10, patinaLevel)
+        ..setFloat(11, baseRgb[0])
+        ..setFloat(12, baseRgb[1])
+        ..setFloat(13, baseRgb[2])
+        ..setFloat(14, grainRgb[0])
+        ..setFloat(15, grainRgb[1])
+        ..setFloat(16, grainRgb[2])
+        ..setFloat(17, imame.focusAlpha)
+        ..setFloat(18, lDir[0])
+        ..setFloat(19, lDir[1])
+        ..setFloat(20, lDir[2])
+        ..setFloat(21, lCol[0])
+        ..setFloat(22, lCol[1])
+        ..setFloat(23, lCol[2])
+        ..setFloat(24, engraving.shape.shaderIndex)
+        ..setImageSampler(0, stoneImage)
+        ..setImageSampler(1, glyphMaskImage);
+
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(imame.cx, imame.cy),
+          width: imame.halfW * 2.25 + 16.0,
+          height: imame.halfH * 2.08 + 16.0,
+        ),
+        Paint()..shader = imameShader,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TasbeehPainter oldDelegate) =>
+      oldDelegate.theme.id != theme.id ||
+      oldDelegate.engraving != engraving ||
+      oldDelegate.tasselStyle != tasselStyle ||
+      oldDelegate.tasselTip != tasselTip ||
+      oldDelegate.atmosphere != atmosphere ||
+      oldDelegate.backdrop != backdrop ||
+      oldDelegate.cordColor != cordColor ||
+      oldDelegate.cutStyle != cutStyle ||
+      oldDelegate.inlayEnabled != inlayEnabled ||
+      oldDelegate.tiltX != tiltX ||
+      oldDelegate.tiltY != tiltY ||
+      oldDelegate.patinaLevel != patinaLevel ||
+      oldDelegate.stoneImage != stoneImage ||
+      oldDelegate.glyphMaskImage != glyphMaskImage ||
+      oldDelegate.backdropImage != backdropImage;
+}
