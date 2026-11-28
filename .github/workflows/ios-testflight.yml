@@ -22,7 +22,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.44.0'
           cache: true
 
       - name: Install dependencies
@@ -92,8 +92,8 @@ jobs:
           API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
           if [ -z "$API_KEY_P8_B64" ] || [ -z "$API_KEY_ID" ] || [ -z "$API_ISSUER_ID" ]; then
-            echo "Missing App Store Connect API secrets. Skipping automatic TestFlight upload."
-            exit 0
+            echo "Missing App Store Connect API secrets. TestFlight upload cannot continue."
+            exit 1
           fi
 
           PRIVATE_KEYS_DIR="$HOME/.appstoreconnect/private_keys"
