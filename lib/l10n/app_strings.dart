@@ -158,6 +158,27 @@ class AppStrings {
   String get privacyFooter => isTr
       ? 'Tamamen çevrimdışı · Reklamsız · Hesapsız'
       : '100% offline · No ads · No accounts';
+  static const String privacyPolicyUrl =
+      'https://rectus21.github.io/imame/privacy-policy.html';
+  String get privacyPolicyTitle =>
+      isTr ? 'Gizlilik Politikası' : 'Privacy Policy';
+  String get privacyPolicyDesc => isTr
+      ? 'Kişisel veri toplanmaz; sayaç ve tema ayarları yalnızca cihazda saklanır.'
+      : 'No personal data collected; counts and settings stay strictly on-device.';
+  String get privacyPolicyBody => isTr
+      ? 'İmame tamamen çevrimdışı çalışır. Hesap, reklam, analitik veya konum izni kullanmaz; zikir sayıları ve tasarım tercihleri yalnızca kendi cihazınızda saklanır.\n\nYayın adresi:\n$privacyPolicyUrl'
+      : 'İmame runs 100% offline with zero ads, analytics, or account tracking. Dhikr counts and craft preferences remain strictly on your device.\n\nPublished URL:\n$privacyPolicyUrl';
+  String get copyPrivacyUrlBtn =>
+      isTr ? 'Bağlantıyı Kopyala' : 'Copy Link';
+  String get privacyUrlCopiedMsg => isTr
+      ? 'Gizlilik politikası bağlantısı kopyalandı.'
+      : 'Privacy policy link copied.';
+  String get openSourceLicensesTitle =>
+      isTr ? 'Açık Kaynak Lisansları' : 'Open Source Licenses';
+  String get openSourceLicensesDesc => isTr
+      ? 'Üçüncü taraf paket ve yazı tipi bildirimleri'
+      : 'Third-party package and font attributions';
+  String get closeLabel => isTr ? 'Kapat' : 'Close';
 
   // Local JSON Backup
   String get backupSectionTitle =>

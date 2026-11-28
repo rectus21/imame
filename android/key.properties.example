@@ -1,0 +1,5 @@
+# Copy this file to android/key.properties (ignored by git) before building Play Store release .aab
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=imame
+storeFile=imame-upload-keystore.jks

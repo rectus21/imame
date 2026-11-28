@@ -1255,5 +1255,54 @@ void main() {
 
       expect(File('tools/blender_parametric_tasbeeh.py').existsSync(), isTrue);
     });
+
+    testWidgets('SettingsSheet displays Privacy Policy & Open Source Licenses and store compliance files exist', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsSheet(
+              strings: const AppStrings(AppLanguage.tr),
+              theme: TesbihTheme.all.first,
+              soundEnabled: true,
+              hapticsEnabled: true,
+              tapToCountEnabled: true,
+              patinaEnabled: true,
+              zenModeEnabled: false,
+              tiltLightEnabled: true,
+              volumeKeyCountEnabled: true,
+              lifetimeCount: 12,
+              dailyCounts: const {},
+              onChanged: ({
+                required language,
+                required soundEnabled,
+                required hapticsEnabled,
+                required tapToCountEnabled,
+                required patinaEnabled,
+                required zenModeEnabled,
+                required tiltLightEnabled,
+                required volumeKeyCountEnabled,
+              }) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gizlilik Politikası'), findsOneWidget);
+      expect(find.text('Açık Kaynak Lisansları'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Gizlilik Politikası'));
+      await tester.tap(find.text('Gizlilik Politikası'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('privacy-policy.html'), findsOneWidget);
+      await tester.tap(find.text('Kapat'));
+      await tester.pumpAndSettle();
+
+      expect(File('docs/privacy-policy.html').existsSync(), isTrue);
+      expect(File('android/app/proguard-rules.pro').existsSync(), isTrue);
+      expect(File('android/key.properties.example').existsSync(), isTrue);
+      expect(File('android/app/src/main/res/values/colors.xml').existsSync(), isTrue);
+    });
   });
 }

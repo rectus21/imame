@@ -755,6 +755,66 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 },
               ),
               const SizedBox(height: 8),
+              Divider(
+                color: Colors.white.withValues(alpha: 0.08),
+                height: 18,
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  Icons.privacy_tip_outlined,
+                  color: accent,
+                  size: 20,
+                ),
+                title: Text(
+                  s.privacyPolicyTitle,
+                  style: const TextStyle(color: ImameSheetTheme.ivoryInk),
+                ),
+                subtitle: Text(
+                  s.privacyPolicyDesc,
+                  style: const TextStyle(
+                    color: ImameSheetTheme.mutedInk,
+                    fontSize: 12,
+                  ),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: ImameSheetTheme.mutedInk,
+                  size: 18,
+                ),
+                onTap: () => _showPrivacyPolicyDialog(context, s, accent),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  Icons.description_outlined,
+                  color: accent,
+                  size: 20,
+                ),
+                title: Text(
+                  s.openSourceLicensesTitle,
+                  style: const TextStyle(color: ImameSheetTheme.ivoryInk),
+                ),
+                subtitle: Text(
+                  s.openSourceLicensesDesc,
+                  style: const TextStyle(
+                    color: ImameSheetTheme.mutedInk,
+                    fontSize: 12,
+                  ),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: ImameSheetTheme.mutedInk,
+                  size: 18,
+                ),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'İmame',
+                  applicationVersion: '1.0.0',
+                  applicationLegalese: '© 2026 İmame',
+                ),
+              ),
+              const SizedBox(height: 6),
               Text(
                 s.privacyFooter,
                 style: TextStyle(
@@ -767,6 +827,64 @@ class _SettingsSheetState extends State<SettingsSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _showPrivacyPolicyDialog(
+    BuildContext context,
+    AppStrings s,
+    Color accent,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: const Color(0xFF101310),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: accent.withValues(alpha: 0.30)),
+        ),
+        title: Text(
+          s.privacyPolicyTitle,
+          style: TextStyle(
+            fontFamily: 'Marcellus',
+            fontSize: 15,
+            color: accent,
+          ),
+        ),
+        content: SelectableText(
+          s.privacyPolicyBody,
+          style: const TextStyle(
+            color: ImameSheetTheme.ivoryInk,
+            fontSize: 13.5,
+            height: 1.5,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(
+                const ClipboardData(text: AppStrings.privacyPolicyUrl),
+              );
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+              widget.onBackupFeedback?.call(
+                s.privacyUrlCopiedMsg,
+                isError: false,
+              );
+            },
+            child: Text(
+              s.copyPrivacyUrlBtn,
+              style: TextStyle(color: accent),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: Text(
+              s.closeLabel,
+              style: const TextStyle(color: ImameSheetTheme.mutedInk),
+            ),
+          ),
+        ],
       ),
     );
   }
