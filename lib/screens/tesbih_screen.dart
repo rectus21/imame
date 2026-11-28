@@ -78,7 +78,6 @@ class _TesbihScreenState extends State<TesbihScreen>
   bool _showcaseMode = false;
   bool _resetArmed = false;
   bool _zenHidden = false;
-  bool _slidePlayedForDrag = false;
   bool _studioRailOpen = false;
   bool _tasselTabFocused = false;
   bool _pocketMode = false;
@@ -154,6 +153,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       final dhikr = DhikrItem.resolve(saved.dhikrId, saved.customDhikrs);
       _audio.soundEnabled = saved.soundEnabled;
       _audio.hapticsEnabled = saved.hapticsEnabled;
+      unawaited(_audio.preloadTheme(theme.id));
       _tilt.setEnabled(saved.tiltLightEnabled);
       _tilt.start();
 
@@ -309,6 +309,22 @@ class _TesbihScreenState extends State<TesbihScreen>
     double intensity = 0.72,
   }) async {
     if (event == null) return;
+
+    switch (event.type) {
+      case TesbihEventType.beadCounted:
+        unawaited(_audio.playBeadClick(_theme.id, intensity: intensity));
+        break;
+      case TesbihEventType.markerPassed:
+        unawaited(_audio.playMarker(_theme.id, intensity: intensity));
+        break;
+      case TesbihEventType.roundCompleted:
+        unawaited(_audio.playRoundComplete(_theme.id, intensity: intensity));
+        break;
+      case TesbihEventType.undone:
+        unawaited(_audio.playUndo(_theme.id));
+        break;
+    }
+
     final key = StorageService.dateKey(DateTime.now());
     final updatedDaily = Map<String, int>.from(_dailyCounts);
     if (event.type == TesbihEventType.undone) {
@@ -325,41 +341,27 @@ class _TesbihScreenState extends State<TesbihScreen>
 
     _scheduleZenFadeOnStep();
 
-    await _storage.saveCounts(
+    unawaited(_storage.saveCounts(
       event.beadCount,
       event.roundCount,
       event.lifetimeCount,
-    );
-    await _storage.saveDailyCounts(updatedDaily);
+    ));
+    unawaited(_storage.saveDailyCounts(updatedDaily));
     unawaited(_pushWidgetSnapshot());
 
     if (_patinaEnabled && event.lifetimeCount == 225) {
       unawaited(_refreshStoneTexture());
     }
 
-    switch (event.type) {
-      case TesbihEventType.beadCounted:
-        await _audio.playBeadClick(_theme.id, intensity: intensity);
-        break;
-      case TesbihEventType.markerPassed:
-        await _audio.playMarker(_theme.id, intensity: intensity);
-        break;
-      case TesbihEventType.roundCompleted:
-        if (!_pocketMode) {
-          final s = AppStrings(_language);
-          final nextStage = _dhikr.id == 'tesbihat'
-              ? TesbihatStage.forRound(event.roundCount).title(_language)
-              : null;
-          _showToast(
-            s.roundCompletedToast(event.roundCount, nextStageTitle: nextStage),
-            icon: Icons.auto_awesome_rounded,
-          );
-        }
-        await _audio.playRoundComplete(_theme.id, intensity: intensity);
-        break;
-      case TesbihEventType.undone:
-        await _audio.playUndo(_theme.id);
-        break;
+    if (event.type == TesbihEventType.roundCompleted && !_pocketMode) {
+      final s = AppStrings(_language);
+      final nextStage = _dhikr.id == 'tesbihat'
+          ? TesbihatStage.forRound(event.roundCount).title(_language)
+          : null;
+      _showToast(
+        s.roundCompletedToast(event.roundCount, nextStageTitle: nextStage),
+        icon: Icons.auto_awesome_rounded,
+      );
     }
   }
 
@@ -367,7 +369,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     _accumDx = 0.0;
     _accumDy = 0.0;
     _dragAxis = _DragAxis.undecided;
-    _slidePlayedForDrag = false;
   }
 
   void _onPanUpdate(DragUpdateDetails details) {
@@ -385,15 +386,6 @@ class _TesbihScreenState extends State<TesbihScreen>
       _physics.addSpinDelta(details.delta.dx * 0.011);
     } else {
       _physics.setDragProgress(_accumDy / _pixelsPerPull);
-      if (!_slidePlayedForDrag && _physics.dragProgress.abs() >= 0.24) {
-        _slidePlayedForDrag = true;
-        unawaited(
-          _audio.playCordSlide(
-            _theme.id,
-            speed: (details.delta.dy.abs() / 18.0).clamp(0.25, 1.0),
-          ),
-        );
-      }
     }
   }
 
@@ -414,7 +406,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     _dragAxis = _DragAxis.undecided;
     _accumDx = 0.0;
     _accumDy = 0.0;
-    _slidePlayedForDrag = false;
   }
 
   void _onTapCanvas() {
@@ -472,6 +463,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     await _storage.saveTheme(next.id);
     await _storage.saveTassel(_tasselStyle, _tasselTip);
     await _storage.saveEngraving(nextEng);
+    unawaited(_audio.preloadTheme(next.id));
     await _refreshStoneTexture();
     unawaited(_pushWidgetSnapshot());
   }
@@ -750,6 +742,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     final dhikr = DhikrItem.resolve(saved.dhikrId, saved.customDhikrs);
     _audio.soundEnabled = saved.soundEnabled;
     _audio.hapticsEnabled = saved.hapticsEnabled;
+    unawaited(_audio.preloadTheme(theme.id));
     _tilt.setEnabled(saved.tiltLightEnabled);
 
     _physics = TesbihPhysics(

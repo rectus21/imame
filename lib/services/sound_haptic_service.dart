@@ -13,15 +13,57 @@ class SoundHapticService {
   bool hapticsEnabled = true;
 
   final List<AudioPlayer> _pool = [];
-  AudioPlayer? _slidePlayer;
+  final Map<String, AudioPlayer> _preloaded = {};
+  String? _preloadedFolder;
   int _poolIdx = 0;
   bool _audioContextConfigured = false;
 
   final List<int> _takeBag = [];
   int? _lastTake;
 
-  DateTime _lastSlideAt = DateTime.fromMillisecondsSinceEpoch(0);
-  int _slideToggle = 0;
+  /// Preloads all 10 bead/marker/imam WAVs for [themeId] into native low-latency
+  /// SoundPool RAM (`PlayerMode.lowLatency`) so Android taps fire with <10ms lag.
+  Future<void> preloadTheme(String themeId) async {
+    if (kIsWeb) return;
+    final folder = soundFolderForTheme(themeId);
+    if (_preloadedFolder == folder && _preloaded.isNotEmpty) return;
+
+    await _ensureAudioContext();
+
+    final old = List<AudioPlayer>.from(_preloaded.values);
+    _preloaded.clear();
+    _preloadedFolder = folder;
+    for (final p in old) {
+      try {
+        await p.dispose();
+      } catch (_) {}
+    }
+
+    const files = <String>[
+      'bead_1.wav',
+      'bead_2.wav',
+      'bead_3.wav',
+      'bead_4.wav',
+      'bead_5.wav',
+      'bead_6.wav',
+      'bead_7.wav',
+      'bead_8.wav',
+      'marker.wav',
+      'imam.wav',
+    ];
+    for (final name in files) {
+      final relPath = 'sounds/$folder/$name';
+      try {
+        final player = AudioPlayer();
+        await player.setPlayerMode(PlayerMode.lowLatency);
+        await player.setReleaseMode(ReleaseMode.stop);
+        await player.setSource(AssetSource(relPath));
+        _preloaded[relPath] = player;
+      } catch (_) {
+        // Ignore in unit tests or unsupported targets without platform channels.
+      }
+    }
+  }
 
   @visibleForTesting
   String soundFolderForTheme(String themeId) {
@@ -94,26 +136,11 @@ class SoundHapticService {
     );
   }
 
+  /// Cord friction sound intentionally disabled per tactile audio feedback.
   Future<void> playCordSlide(
     String themeId, {
     double speed = 0.5,
-  }) async {
-    if (!soundEnabled) return;
-    final now = DateTime.now();
-    if (now.difference(_lastSlideAt).inMilliseconds < 130) return;
-    _lastSlideAt = now;
-    final idx = (_slideToggle++ % 2) + 1;
-    final s = speed.clamp(0.0, 1.0);
-    final volume = 0.06 + 0.05 * s;
-    final playbackRate = (0.96 + 0.08 * s).clamp(0.96, 1.04);
-    _slidePlayer ??= AudioPlayer()..setReleaseMode(ReleaseMode.stop);
-    await _playAsset(
-      'sounds/${soundFolderForTheme(themeId)}/slide_$idx.wav',
-      volume: volume,
-      playbackRate: playbackRate,
-      targetPlayer: _slidePlayer,
-    );
-  }
+  }) async {}
 
   Future<void> playMarker(
     String themeId, {
@@ -189,19 +216,39 @@ class SoundHapticService {
     String assetRelativePath, {
     double volume = 0.8,
     double playbackRate = 1.0,
-    AudioPlayer? targetPlayer,
   }) async {
     try {
       await _ensureAudioContext();
-      if (targetPlayer == null && _pool.isEmpty) {
+      final preloaded = !kIsWeb ? _preloaded[assetRelativePath] : null;
+      if (preloaded != null) {
+        try {
+          await preloaded.stop();
+        } catch (_) {}
+        await preloaded.setVolume(volume);
+        try {
+          await preloaded.setPlaybackRate(playbackRate);
+        } catch (_) {}
+        await preloaded.resume();
+        return;
+      }
+
+      if (_pool.isEmpty) {
         _pool.addAll(
-          List.generate(6, (_) => AudioPlayer()..setReleaseMode(ReleaseMode.stop)),
+          List.generate(
+            6,
+            (_) => AudioPlayer()
+              ..setReleaseMode(ReleaseMode.stop)
+              ..setPlayerMode(
+                kIsWeb ? PlayerMode.mediaPlayer : PlayerMode.lowLatency,
+              ),
+          ),
         );
       }
-      final player = targetPlayer ?? _pool[_poolIdx++ % _pool.length];
+      final player = _pool[_poolIdx++ % _pool.length];
       await player.play(
         AssetSource(assetRelativePath),
         volume: volume,
+        mode: kIsWeb ? PlayerMode.mediaPlayer : PlayerMode.lowLatency,
       );
       try {
         await player.setPlaybackRate(playbackRate);
@@ -214,7 +261,10 @@ class SoundHapticService {
   }
 
   Future<void> dispose() async {
-    await _slidePlayer?.dispose();
+    for (final p in _preloaded.values) {
+      await p.dispose();
+    }
+    _preloaded.clear();
     for (final p in _pool) {
       await p.dispose();
     }

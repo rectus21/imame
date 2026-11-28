@@ -340,7 +340,7 @@ class TesbihPhysics {
     }
 
     if (_flightDist > 0.0005) {
-      _flightDist *= math.exp(-safeDt * 22.0);
+      _flightDist *= math.exp(-safeDt * 28.0);
     } else {
       _flightDist = 0.0;
     }
