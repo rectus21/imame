@@ -2,7 +2,17 @@ import 'dart:math' as math;
 
 import '../models/tesbih_theme.dart';
 
-enum BeadShapeKind { sphere, arpa, fici, durak, capsule, almond }
+enum BeadShapeKind {
+  sphere,
+  arpa,
+  fici,
+  durak,
+  capsule,
+  almond,
+  beyzi,
+  silindir,
+  kesme,
+}
 
 enum TesbihEventType {
   beadCounted,
@@ -171,6 +181,28 @@ class TesbihPhysics {
   double _studioRailFrac = 0.0;
   double _targetStudioRailFrac = 0.0;
   double _studioRailWidthPx = 0.0;
+  double _materialWeight = 1.0;
+
+  static double materialWeightFor(String themeId) {
+    switch (themeId) {
+      case 'kehribar':
+      case 'bal_kehribar':
+      case 'damla_kehribar':
+      case 'visne_kehribar':
+      case 'kuka':
+      case 'pelesenk':
+        return 0.90;
+      case 'malakit':
+      case 'gumus':
+        return 1.12;
+      default:
+        return 1.00;
+    }
+  }
+
+  void setMaterialWeight(double weight) {
+    _materialWeight = weight.clamp(0.80, 1.25);
+  }
 
   int get beadMode => _beadMode;
   int get count => _count;
@@ -357,9 +389,10 @@ class TesbihPhysics {
     final breezeTorque = math.sin(_idlePhase) * 0.05;
     const pendK = 28.0;
     const pendDamp = 4.0;
-    final pendAcc = -pendK * (_tasselAngle - restAngle) -
-        pendDamp * _tasselAngleVel +
-        breezeTorque;
+    final pendAcc = (-pendK * (_tasselAngle - restAngle) -
+            pendDamp * _tasselAngleVel +
+            breezeTorque) /
+        _materialWeight;
     _tasselAngleVel += pendAcc * safeDt;
     _tasselAngle = (_tasselAngle + _tasselAngleVel * safeDt).clamp(-0.48, 0.48);
 
@@ -384,10 +417,20 @@ class TesbihPhysics {
         return (BeadShapeKind.capsule, 1.24);
       case BeadCutStyle.badem:
         return (BeadShapeKind.almond, 1.48);
+      case BeadCutStyle.beyzi:
+        return (BeadShapeKind.beyzi, 1.12);
+      case BeadCutStyle.silindir:
+        return (BeadShapeKind.silindir, 1.08);
+      case BeadCutStyle.kesme:
+        return (BeadShapeKind.kesme, 0.94);
       case BeadCutStyle.auto:
         switch (themeId) {
           case 'oltu':
             return (BeadShapeKind.fici, 0.90);
+          case 'malakit':
+            return (BeadShapeKind.kesme, 0.94);
+          case 'gumus':
+            return (BeadShapeKind.silindir, 1.08);
           case 'kuka':
           case 'pelesenk':
             return (BeadShapeKind.capsule, 1.22);
@@ -415,6 +458,7 @@ class TesbihPhysics {
     required double height,
     required String themeId,
     BeadCutStyle cutStyle = BeadCutStyle.auto,
+    double beadSizeScale = 1.0,
   }) {
     final minDim = math.min(width, height);
     final effectiveRailW = _studioRailWidthPx > 0
@@ -426,7 +470,9 @@ class TesbihPhysics {
     final centerY = height * (0.43 - _sheetOffsetFrac * 0.13);
 
     final is99 = _beadMode == 99;
-    final baseRx = (minDim * (is99 ? 0.084 : 0.110)).clamp(28.0, 45.0);
+    final baseRx =
+        (minDim * (is99 ? 0.084 : 0.110) * beadSizeScale.clamp(0.82, 1.18))
+            .clamp(25.0, 50.0);
     final (mainShape, ryRatio) = _resolveShape(themeId, cutStyle);
 
     final baseRy = baseRx * ryRatio;

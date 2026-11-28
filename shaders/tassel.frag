@@ -56,8 +56,9 @@ void main() {
   float y = p.y;
   float alpha = 0.0;
   vec3 N = vec3(0.0, 0.0, 1.0);
-  float isSilk = (uStyle > 1.5) ? 1.0 : 0.0;
+  float isSilk = (uStyle > 1.5 && uStyle < 2.5) ? 1.0 : 0.0;
   float isGoldStyle = (uStyle > 0.5 && uStyle < 1.5) ? 1.0 : 0.0;
+  float isEngravedMetal = (uStyle > 2.5) ? 1.0 : 0.0;
   float isFinial = 0.0;
   float microTex = 1.0;
 
@@ -93,7 +94,9 @@ void main() {
     float nz = sqrt(max(0.0, 1.0 - nx * nx));
     microTex = (isSilk > 0.5
         ? (0.78 + 0.24 * strandWave)
-        : (0.64 + 0.38 * (strandWave * 0.5 + chainLink * 0.5))) * depthLayer;
+        : (isEngravedMetal > 0.5
+            ? (0.60 + 0.42 * (0.5 + 0.5 * sin(y * 110.0) * cos(nx * 26.0)) * (0.65 + 0.35 * strandWave))
+            : (0.64 + 0.38 * (strandWave * 0.5 + chainLink * 0.5)))) * depthLayer;
     microTex = mix(microTex, 1.15, tipBead * 0.65);
     N = normalize(vec3(
       nx + sin(nx * strandFreq * PI) * 0.34,
@@ -164,8 +167,14 @@ void main() {
         uLightColor * sheen * 0.72 + vec3(0.35) * rim;
   } else {
     bool goldMat = (isGoldStyle > 0.5) || (isSilk > 0.5 && isFinial > 0.5);
-    vec3 f0 = goldMat ? vec3(1.00, 0.79, 0.34) : vec3(0.93, 0.95, 0.98);
-    vec3 shadowCol = goldMat ? vec3(0.11, 0.055, 0.008) : vec3(0.08, 0.095, 0.125);
+    vec3 silverF0 = vec3(0.93, 0.95, 0.98);
+    vec3 goldF0 = vec3(1.00, 0.79, 0.34);
+    vec3 f0 = isEngravedMetal > 0.5
+        ? mix(silverF0, goldF0, 0.35)
+        : (goldMat ? goldF0 : silverF0);
+    vec3 shadowCol = isEngravedMetal > 0.5
+        ? vec3(0.09, 0.085, 0.095)
+        : (goldMat ? vec3(0.11, 0.055, 0.008) : vec3(0.08, 0.095, 0.125));
     vec3 envM = metalEnv(R, L, rimL, uLightColor);
     col = (shadowCol * (0.32 + 0.90 * ndotl) +
         f0 * (0.44 * ndotl + envM * 1.25 + fresnel * 0.48)) * microTex;

@@ -221,7 +221,10 @@ enum BeadCutStyle {
   sphere(id: 'sphere', labelTr: 'Küre', labelEn: 'Sphere'),
   fici(id: 'fici', labelTr: 'Fıçı', labelEn: 'Barrel'),
   capsule(id: 'capsule', labelTr: 'Kapsül', labelEn: 'Capsule'),
-  badem(id: 'badem', labelTr: 'Uzun Badem', labelEn: 'Long Almond');
+  badem(id: 'badem', labelTr: 'Uzun Badem', labelEn: 'Long Almond'),
+  beyzi(id: 'beyzi', labelTr: 'Beyzi', labelEn: 'Ovoid'),
+  silindir(id: 'silindir', labelTr: 'Silindir', labelEn: 'Cylinder'),
+  kesme(id: 'kesme', labelTr: 'Kesme', labelEn: 'Faceted Cut');
 
   const BeadCutStyle({
     required this.id,
@@ -237,6 +240,29 @@ enum BeadCutStyle {
 
   static BeadCutStyle fromId(String? id) =>
       values.firstWhere((e) => e.id == id, orElse: () => auto);
+}
+
+enum BeadSizeOption {
+  small(id: 'small', labelTr: 'İnce', labelEn: 'Small', scale: 0.88),
+  medium(id: 'medium', labelTr: 'Klasik', labelEn: 'Classic', scale: 1.00),
+  large(id: 'large', labelTr: 'İri', labelEn: 'Large', scale: 1.12);
+
+  const BeadSizeOption({
+    required this.id,
+    required this.labelTr,
+    required this.labelEn,
+    required this.scale,
+  });
+
+  final String id;
+  final String labelTr;
+  final String labelEn;
+  final double scale;
+
+  String label(AppLanguage lang) => lang == AppLanguage.tr ? labelTr : labelEn;
+
+  static BeadSizeOption fromId(String? id) =>
+      values.firstWhere((e) => e.id == id, orElse: () => medium);
 }
 
 class TesbihatStage {
@@ -297,6 +323,12 @@ enum TasselStyle {
     labelTr: 'İpek Püskül',
     labelEn: 'Silk Tassel',
     swatchColor: Color(0xFF7C272B),
+  ),
+  engravedMetal(
+    id: 'engraved_metal',
+    labelTr: 'İşlemeli Metal',
+    labelEn: 'Engraved Metal',
+    swatchColor: Color(0xFFC9B48B),
   );
 
   const TasselStyle({
@@ -710,6 +742,50 @@ class TesbihTheme {
       clearcoatRoughness: 0.05,
       defaultMetal: EngravingMetal.gold24k,
       defaultTasselStyle: TasselStyle.goldSystem,
+    ),
+    TesbihTheme(
+      id: 'malakit',
+      nameTr: 'Malakit Taşı',
+      nameEn: 'Malachite Stone',
+      subtitleTr: 'Eşmerkezli zümrüt damarlı doğal taş, 24K altın',
+      subtitleEn: 'Concentric banded emerald stone, 24K gold',
+      cutLabelTr: 'Kesme Kesim',
+      cutLabelEn: 'Faceted Cut',
+      inkPrimary: Color(0xFFD6F5E3),
+      inkSecondary: Color(0xFF6AB08A),
+      inkAccent: Color(0xFF39C97E),
+      swatchGradient: [Color(0xFF28B86A), Color(0xFF062614)],
+      stoneBaseRgb: [10, 66, 36],
+      stoneGrainRgb: [46, 168, 96],
+      patinaBaseRgb: [8, 52, 28],
+      patinaGrainRgb: [36, 142, 78],
+      stoneRoughness: 0.13,
+      clearcoat: 0.90,
+      clearcoatRoughness: 0.07,
+      defaultMetal: EngravingMetal.gold24k,
+      defaultTasselStyle: TasselStyle.goldSystem,
+    ),
+    TesbihTheme(
+      id: 'gumus',
+      nameTr: '925 Gümüş',
+      nameEn: '925 Sterling Silver',
+      subtitleTr: 'Masif 925 ayar gümüş, işlemeli püskül',
+      subtitleEn: 'Solid 925 sterling silver, engraved tassel',
+      cutLabelTr: 'Silindir Kesim',
+      cutLabelEn: 'Cylinder Cut',
+      inkPrimary: Color(0xFFF0F4FA),
+      inkSecondary: Color(0xFF9EA8B8),
+      inkAccent: Color(0xFFD8E0EC),
+      swatchGradient: [Color(0xFFF2F5FA), Color(0xFF707885)],
+      stoneBaseRgb: [168, 174, 184],
+      stoneGrainRgb: [232, 238, 246],
+      patinaBaseRgb: [132, 138, 148],
+      patinaGrainRgb: [204, 210, 222],
+      stoneRoughness: 0.08,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.04,
+      defaultMetal: EngravingMetal.silver925,
+      defaultTasselStyle: TasselStyle.engravedMetal,
     ),
   ];
 

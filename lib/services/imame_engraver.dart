@@ -78,9 +78,11 @@ class ImameEngraver {
       case 'firuze':
       case 'sedef':
       case 'ametist':
+      case 'malakit':
         return 'yesim';
+      case 'gumus':
       default:
-        return themeId;
+        return themeId == 'gumus' ? 'oltu' : themeId;
     }
   }
 

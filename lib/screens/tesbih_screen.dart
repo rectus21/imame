@@ -56,6 +56,7 @@ class _TesbihScreenState extends State<TesbihScreen>
   StudioBackdrop _backdrop = StudioBackdrop.velvet;
   CordColorOption _cordColor = CordColorOption.auto;
   BeadCutStyle _cutStyle = BeadCutStyle.auto;
+  BeadSizeOption _beadSize = BeadSizeOption.medium;
   bool _inlayEnabled = false;
   AppLanguage _language = AppLanguage.tr;
   bool _tapToCount = true;
@@ -162,7 +163,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         initialCount: saved.beadCount,
         initialRound: saved.roundCount,
         initialLifetimeCount: saved.lifetimeCount,
-      );
+      )..setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
 
       final bootDailyCounts = Map<String, int>.from(saved.dailyCounts);
       final pendingWidgetDelta = await _homeWidget.consumePendingDelta();
@@ -202,6 +203,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         _backdrop = saved.backdrop;
         _cordColor = saved.cordColor;
         _cutStyle = saved.cutStyle;
+        _beadSize = saved.beadSize;
         _inlayEnabled = saved.inlayEnabled;
         _language = saved.language;
         _tapToCount = saved.tapToCountEnabled;
@@ -459,6 +461,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       _theme = next;
       _tasselStyle = next.defaultTasselStyle;
       _engraving = nextEng;
+      _physics.setMaterialWeight(TesbihPhysics.materialWeightFor(next.id));
     });
     await _storage.saveTheme(next.id);
     await _storage.saveTassel(_tasselStyle, _tasselTip);
@@ -466,6 +469,19 @@ class _TesbihScreenState extends State<TesbihScreen>
     unawaited(_audio.preloadTheme(next.id));
     await _refreshStoneTexture();
     unawaited(_pushWidgetSnapshot());
+  }
+
+  Future<void> _selectBeadSize(BeadSizeOption size) async {
+    if (_beadSize == size) return;
+    setState(() => _beadSize = size);
+    await _storage.saveCraftVisuals(
+      atmosphere: _atmosphere,
+      backdrop: _backdrop,
+      cordColor: _cordColor,
+      cutStyle: _cutStyle,
+      beadSize: size,
+      inlayEnabled: _inlayEnabled,
+    );
   }
 
   Future<void> _selectBeadMode(int mode) async {
@@ -750,7 +766,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       initialCount: saved.beadCount,
       initialRound: saved.roundCount,
       initialLifetimeCount: saved.lifetimeCount,
-    );
+    )..setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
     if (_studioRailOpen) {
       final w = MediaQuery.sizeOf(context).width;
       _physics.setStudioRailOpen(
@@ -770,6 +786,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       _backdrop = saved.backdrop;
       _cordColor = saved.cordColor;
       _cutStyle = saved.cutStyle;
+      _beadSize = saved.beadSize;
       _inlayEnabled = saved.inlayEnabled;
       _language = saved.language;
       _tapToCount = saved.tapToCountEnabled;
@@ -1003,6 +1020,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                         backdrop: _backdrop,
                         cordColor: _cordColor,
                         cutStyle: _cutStyle,
+                        beadSize: _beadSize,
                         inlayEnabled: _inlayEnabled,
                         tiltX: _tilt.tiltX,
                         tiltY: _tilt.tiltY,
@@ -1441,6 +1459,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                               backdrop: _backdrop,
                               cordColor: _cordColor,
                               cutStyle: _cutStyle,
+                              beadSize: _beadSize,
                               inlayEnabled: _inlayEnabled,
                               imameShape: _engraving.shape,
                               onSelectTheme: (next) =>
@@ -1453,6 +1472,8 @@ class _TesbihScreenState extends State<TesbihScreen>
                                   (atm, bg, cc, cut, inlay) => unawaited(
                                 _selectCraftVisuals(atm, bg, cc, cut, inlay),
                               ),
+                              onSelectBeadSize: (sz) =>
+                                  unawaited(_selectBeadSize(sz)),
                               onSelectImameShape: (sh) {
                                 final next = _engraving.copyWith(shape: sh);
                                 setState(() => _engraving = next);

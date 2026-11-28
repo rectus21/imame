@@ -497,7 +497,7 @@ void main() {
       expect(ImameShape.fromId('unknown'), ImameShape.classic);
     });
 
-    test('exposes all 14 themes and Tesbih-i Fatima cycles Subhanallah -> Elhamdulillah -> Allahu Ekber', () {
+    test('exposes all 16 themes and Tesbih-i Fatima cycles Subhanallah -> Elhamdulillah -> Allahu Ekber', () {
       expect(
         TesbihTheme.all.map((t) => t.id),
         [
@@ -515,9 +515,12 @@ void main() {
           'ametist',
           'pelesenk',
           'visne_kehribar',
+          'malakit',
+          'gumus',
         ],
       );
       expect(EngravingMetal.values.length, 2);
+      expect(TasselStyle.values.contains(TasselStyle.engravedMetal), isTrue);
 
       expect(TesbihatStage.forRound(0).title(AppLanguage.tr), 'Sübhanallah');
       expect(TesbihatStage.forRound(1).title(AppLanguage.tr), 'Elhamdülillah');
@@ -674,7 +677,7 @@ void main() {
   });
 
   group('SoundHapticService realistic acoustic routing & shuffle-bag', () {
-    test('maps all 14 themes to 5 distinct acoustic material folders', () {
+    test('maps all 16 themes to 5 distinct acoustic material folders', () {
       final svc = SoundHapticService(random: math.Random(42));
       expect(svc.soundFolderForTheme('oltu'), 'oltu');
       expect(svc.soundFolderForTheme('kehribar'), 'kehribar');
@@ -690,6 +693,8 @@ void main() {
       expect(svc.soundFolderForTheme('sedef'), 'oltu');
       expect(svc.soundFolderForTheme('ametist'), 'yesim');
       expect(svc.soundFolderForTheme('pelesenk'), 'kuka');
+      expect(svc.soundFolderForTheme('malakit'), 'yesim');
+      expect(svc.soundFolderForTheme('gumus'), 'oltu');
     });
 
     test('8-take shuffle bag yields 1..8 with no consecutive repeats', () {
@@ -1204,6 +1209,51 @@ void main() {
 
       expect(File('ios/Runner/PrivacyInfo.xcprivacy').existsSync(), isTrue);
       expect(File('.github/workflows/ios-build.yml').existsSync(), isTrue);
+    });
+
+    test('Beyzi/Silindir/Kesme cuts, BeadSizeOption, engravedMetal tassel, and Blender tool work cleanly', () {
+      final p = TesbihPhysics(beadMode: 33, initialCount: 10);
+      final shapeExpectations = <BeadCutStyle, BeadShapeKind>{
+        BeadCutStyle.beyzi: BeadShapeKind.beyzi,
+        BeadCutStyle.silindir: BeadShapeKind.silindir,
+        BeadCutStyle.kesme: BeadShapeKind.kesme,
+        BeadCutStyle.arpa: BeadShapeKind.arpa,
+      };
+      for (final entry in shapeExpectations.entries) {
+        for (final size in BeadSizeOption.values) {
+          final frame = p.computeFrame(
+            width: 412,
+            height: 892,
+            themeId: 'bal_kehribar',
+            cutStyle: entry.key,
+            beadSizeScale: size.scale,
+          );
+          final regularBeads = frame.beads.where((b) => !b.isDurak).toList();
+          expect(regularBeads, isNotEmpty);
+          expect(regularBeads.first.shape, entry.value);
+          // No two adjacent upper or lower beads may overlap even at large size.
+          for (var i = 0; i + 1 < frame.beads.length; i++) {
+            final a = frame.beads[i];
+            final b = frame.beads[i + 1];
+            expect(b.cy - a.cy, greaterThanOrEqualTo(a.ry + b.ry));
+          }
+        }
+      }
+
+      // Material weights differentiate light amber vs dense silver/malachite.
+      expect(
+        TesbihPhysics.materialWeightFor('bal_kehribar'),
+        lessThan(TesbihPhysics.materialWeightFor('gumus')),
+      );
+
+      // Backup round-trips BeadSizeOption & engravedMetal tassel cleanly.
+      final backupJson = '{"schemaVersion":1,"app":"imame","themeId":"gumus","beadCount":3,"beadSize":"large","tasselStyle":"engraved_metal"}';
+      final restored = StorageService.parseBackupJson(backupJson);
+      expect(restored.themeId, 'gumus');
+      expect(restored.beadSize, BeadSizeOption.large);
+      expect(restored.tasselStyle, TasselStyle.engravedMetal);
+
+      expect(File('tools/blender_parametric_tasbeeh.py').existsSync(), isTrue);
     });
   });
 }

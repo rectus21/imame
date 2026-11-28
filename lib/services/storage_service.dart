@@ -25,6 +25,7 @@ class TesbihSavedState {
     required this.backdrop,
     required this.cordColor,
     required this.cutStyle,
+    this.beadSize = BeadSizeOption.medium,
     required this.inlayEnabled,
     required this.zenModeEnabled,
     required this.tiltLightEnabled,
@@ -51,6 +52,7 @@ class TesbihSavedState {
   final StudioBackdrop backdrop;
   final CordColorOption cordColor;
   final BeadCutStyle cutStyle;
+  final BeadSizeOption beadSize;
   final bool inlayEnabled;
   final bool zenModeEnabled;
   final bool tiltLightEnabled;
@@ -80,6 +82,7 @@ class TesbihSavedState {
         'backdrop': backdrop.id,
         'cordColor': cordColor.id,
         'cutStyle': cutStyle.id,
+        'beadSize': beadSize.id,
         'inlayEnabled': inlayEnabled,
         'zenModeEnabled': zenModeEnabled,
         'tiltLightEnabled': tiltLightEnabled,
@@ -163,6 +166,7 @@ class TesbihSavedState {
       backdrop: StudioBackdrop.fromId(map['backdrop'] as String?),
       cordColor: CordColorOption.fromId(map['cordColor'] as String?),
       cutStyle: BeadCutStyle.fromId(map['cutStyle'] as String?),
+      beadSize: BeadSizeOption.fromId(map['beadSize'] as String?),
       inlayEnabled: readBool('inlayEnabled', false),
       zenModeEnabled: readBool('zenModeEnabled', true),
       tiltLightEnabled: readBool('tiltLightEnabled', true),
@@ -197,6 +201,7 @@ class StorageService {
   static const _kBackdrop = 'imame_backdrop';
   static const _kCordColor = 'imame_cord_color';
   static const _kCutStyle = 'imame_cut_style';
+  static const _kBeadSize = 'imame_bead_size';
   static const _kInlay = 'imame_inlay_enabled';
   static const _kZenMode = 'imame_zen_mode';
   static const _kTiltLight = 'imame_tilt_light';
@@ -280,6 +285,7 @@ class StorageService {
       backdrop: StudioBackdrop.fromId(prefs.getString(_kBackdrop)),
       cordColor: CordColorOption.fromId(prefs.getString(_kCordColor)),
       cutStyle: BeadCutStyle.fromId(prefs.getString(_kCutStyle)),
+      beadSize: BeadSizeOption.fromId(prefs.getString(_kBeadSize)),
       inlayEnabled: prefs.getBool(_kInlay) ?? false,
       zenModeEnabled: prefs.getBool(_kZenMode) ?? true,
       tiltLightEnabled: prefs.getBool(_kTiltLight) ?? true,
@@ -319,6 +325,7 @@ class StorageService {
     StudioBackdrop? backdrop,
     CordColorOption? cordColor,
     required BeadCutStyle cutStyle,
+    BeadSizeOption? beadSize,
     required bool inlayEnabled,
   }) async {
     final prefs = await SharedPreferences.getInstance();
@@ -330,6 +337,9 @@ class StorageService {
       await prefs.setString(_kCordColor, cordColor.id);
     }
     await prefs.setString(_kCutStyle, cutStyle.id);
+    if (beadSize != null) {
+      await prefs.setString(_kBeadSize, beadSize.id);
+    }
     await prefs.setBool(_kInlay, inlayEnabled);
   }
 
@@ -411,6 +421,7 @@ class StorageService {
       backdrop: state.backdrop,
       cordColor: state.cordColor,
       cutStyle: state.cutStyle,
+      beadSize: state.beadSize,
       inlayEnabled: state.inlayEnabled,
     );
     await saveTassel(state.tasselStyle, state.tasselTip);

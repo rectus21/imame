@@ -83,7 +83,59 @@ void main() {
   float nz = 0.0;
   float edgePixels = min(uRadii.x, uRadii.y);
 
-  if (uShape > 4.5) {
+  if (uShape > 7.5) {
+    // 8: Kesme Kesim — straight slightly crowned waist with crisp 45° chamfered flat ends
+    float ay = abs(p.y);
+    float chamfer = smoothstep(0.70, 1.0, ay);
+    float profile = mix(1.0 - 0.04 * p.y * p.y, 0.72, chamfer);
+    float nx = p.x / max(profile, 0.20);
+    float dEdgeX = (1.0 - abs(nx)) * uRadii.x;
+    float dEdgeY = (1.0 - ay) * uRadii.y;
+    float dMin = min(dEdgeX, dEdgeY);
+    if (dMin < -1.5) {
+      fragColor = vec4(0.0);
+      return;
+    }
+    shapeMask = smoothstep(-1.1 - uBlurZ, 1.1 + uBlurZ, dMin);
+    nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
+    float bevelSlope = smoothstep(0.68, 0.76, ay) * sign(p.y) * 0.72;
+    N = normalize(vec3(nx, 0.08 * p.y + bevelSlope, nz));
+  } else if (uShape > 6.5) {
+    // 7: Silindir Kesim — flat vertical cylinder wall with toroidal filleted end caps
+    float ay = abs(p.y);
+    float ky = clamp((ay - 0.78) / 0.22, 0.0, 1.0);
+    float profile = ay <= 0.78 ? 1.0 : (0.78 + 0.22 * sqrt(max(0.0, 1.0 - ky * ky)));
+    float nx = p.x / max(profile, 0.20);
+    float dEdgeX = (1.0 - abs(nx)) * uRadii.x;
+    float dEdgeY = (1.0 - ay) * uRadii.y;
+    float dMin = min(dEdgeX, dEdgeY);
+    if (dMin < -1.5) {
+      fragColor = vec4(0.0);
+      return;
+    }
+    shapeMask = smoothstep(-1.1 - uBlurZ, 1.1 + uBlurZ, dMin);
+    nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
+    N = normalize(vec3(nx, ay <= 0.78 ? p.y * 0.06 : ky * sign(p.y) * 0.86, nz));
+  } else if (uShape > 5.5) {
+    // 6: Beyzi Kesim — soft asymmetric ovoid egg lathe profile
+    float ay = abs(p.y);
+    float ovoidScale = 1.0 + 0.07 * p.y * (1.0 - ay);
+    float px = p.x / ovoidScale;
+    float r2 = px * px + ay * ay;
+    float r = sqrt(r2);
+    float dEdge = (1.0 - r) * edgePixels;
+    if (dEdge < -1.6) {
+      fragColor = vec4(0.0);
+      return;
+    }
+    shapeMask = smoothstep(-1.1 - uBlurZ, 1.1 + uBlurZ, dEdge);
+    nz = sqrt(max(0.0, 1.0 - clamp(r2, 0.0, 1.0)));
+    N = normalize(vec3(
+      px / max(uRadii.x, 1.0),
+      (p.y * 0.94 + 0.05) / max(uRadii.y, 1.0),
+      nz / max(uRadii.x, 1.0)
+    ));
+  } else if (uShape > 4.5) {
     // 5: Long Almond (Uzun Badem) — slender elongated lathe-turned profile
     float ay = abs(p.y);
     float r2 = p.x * p.x + pow(max(ay, 0.0001), 1.65);
@@ -208,8 +260,10 @@ void main() {
 
   vec3 col = vec3(0.0);
   vec3 bounceColor = vec3(0.0);
+  bool matDone = false;
 
   if (uMetalDurak > 0.5) {
+    matDone = true;
     vec3 f0 = uMetalType < 0.5
         ? vec3(1.00, 0.78, 0.32)
         : vec3(0.93, 0.95, 0.98);
@@ -222,13 +276,17 @@ void main() {
     col = deepMeta * (0.32 + 0.92 * ndotlCoat) * ringGroove +
         f0 * (0.42 * ndotlCoat * ringGroove + envM * 1.25 + fresM * 0.44);
     bounceColor = f0 * 0.25;
-  } else if (uMaterialId < 0.5) {
+  }
+  if (!matDone && uMaterialId < 0.5) {
+    matDone = true;
     // 0: Erzurum Oltu Tasi
     vec3 oltuBody = mix(vec3(0.014, 0.016, 0.020), tex0 * 0.11, 0.38);
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.94);
     col = oltuBody * (0.28 + 1.05 * pow(ndotlCoat, 1.35) * uLightColor) + glassHi * 0.94;
     bounceColor = vec3(0.14, 0.16, 0.20);
-  } else if (uMaterialId < 1.5 || (uMaterialId >= 2.5 && uMaterialId < 3.5) || uMaterialId >= 12.5) {
+  }
+  if (!matDone && (uMaterialId < 1.5 || (uMaterialId >= 2.5 && uMaterialId < 3.5) || (uMaterialId >= 12.5 && uMaterialId < 13.5))) {
+    matDone = true;
     // 1: Ates Kehribar, 3: Bal Kehribar, or 13: Visne Kehribar (Beer-Lambert glass optics)
     bool isBal = (uMaterialId >= 2.5 && uMaterialId < 3.5);
     bool isVisne = (uMaterialId >= 12.5);
@@ -288,7 +346,9 @@ void main() {
     bounceColor = isVisne
         ? vec3(0.48, 0.06, 0.14)
         : (isBal ? vec3(0.55, 0.34, 0.05) : vec3(0.45, 0.10, 0.02));
-  } else if (uMaterialId < 2.5) {
+  }
+  if (!matDone && uMaterialId < 2.5) {
+    matDone = true;
     // 2: Zumrut Yesim
     vec3 jadeTex = mix(tex0, tex0 * vec3(0.92, 1.05, 0.96), uPatina * 0.35);
     float oppLight = pow(clamp(dot(Ncoat, -L) * 0.5 + 0.50, 0.0, 1.0), 1.55);
@@ -303,7 +363,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.92);
     col = bodyCol * (0.22 + 0.86 * ndotlInner) * uLightColor + mintGlow + glassHi * 0.96;
     bounceColor = vec3(0.08, 0.38, 0.20);
-  } else if (uMaterialId < 4.5) {
+  }
+  if (!matDone && uMaterialId < 4.5) {
+    matDone = true;
     // 4: Damla / Zar Kehribar (opalescent honey-milk translucent amber swirl)
     float swirl = smoothstep(0.18, 0.88, luma(tex0));
     float milkyWave = 0.5 + 0.5 * sin(u * 12.0 + v * 7.0 + swirl * 3.5);
@@ -325,7 +387,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.94);
     col = bodyCol + causticGlow + glassHi;
     bounceColor = vec3(0.65, 0.45, 0.14);
-  } else if (uMaterialId < 5.5) {
+  }
+  if (!matDone && uMaterialId < 5.5) {
+    matDone = true;
     // 5: Osmanli Kuka Agaci (organic palm-nut wood grain + vascular pores, deep patina gloss)
     float grainStreak = smoothstep(0.20, 0.85, luma(texture(uTex, vec2(fract(u * 1.4), v * 0.6)).rgb));
     float poreSeed = hash21(floor(vec2(u * 160.0, v * 48.0)));
@@ -339,7 +403,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, waxGloss);
     col = kukaCol * (0.20 + 0.95 * diff) * uLightColor + glassHi * (0.58 + 0.38 * uPatina);
     bounceColor = mix(vec3(0.34, 0.14, 0.04), vec3(0.12, 0.04, 0.01), uPatina);
-  } else if (uMaterialId < 6.5) {
+  }
+  if (!matDone && uMaterialId < 6.5) {
+    matDone = true;
     // 6: Lapis Lazuli (deep ultramarine blue + calcite wisps + glittering 24K pyrite flecks)
     float vein = smoothstep(0.25, 0.85, luma(tex0));
     vec3 ultramarine = mix(vec3(0.025, 0.075, 0.28), vec3(0.10, 0.25, 0.62), vein);
@@ -354,7 +420,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.92);
     col = lapisBody * (0.22 + 0.92 * ndotlInner) * uLightColor + goldPyrite + glassHi * 0.92;
     bounceColor = vec3(0.06, 0.16, 0.45);
-  } else if (uMaterialId < 7.5) {
+  }
+  if (!matDone && uMaterialId < 7.5) {
+    matDone = true;
     // 7: Yemen Akiki (deep cherry-burgundy chalcedony bands + ruby subsurface glow)
     float swirl = smoothstep(0.15, 0.88, luma(tex0));
     float band = 0.5 + 0.5 * sin(v * 22.0 + swirl * 6.0 + u * 2.5);
@@ -367,7 +435,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.94);
     col = agateBody * (0.24 + 0.92 * ndotlInner) * uLightColor + rubyGlow + glassHi * 0.96;
     bounceColor = vec3(0.42, 0.08, 0.04);
-  } else if (uMaterialId < 8.5) {
+  }
+  if (!matDone && uMaterialId < 8.5) {
+    matDone = true;
     // 8: Iran Firuzesi (vibrant sky turquoise + iron-oxide spiderweb matrix veins)
     float swirl = smoothstep(0.16, 0.86, luma(tex0));
     vec3 skyTurq = mix(vec3(0.06, 0.56, 0.64), vec3(0.24, 0.80, 0.84), swirl);
@@ -380,7 +450,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.84);
     col = turqBody * (0.24 + 0.88 * ndotlInner) * uLightColor + glassHi * 0.82;
     bounceColor = vec3(0.08, 0.40, 0.44);
-  } else if (uMaterialId < 9.5) {
+  }
+  if (!matDone && uMaterialId < 9.5) {
+    matDone = true;
     // 9: Kaplan Gozu (fibrous bronze bands + dynamic anisotropic chatoyancy silk eye, seamless phi)
     float fiber = 0.5 + 0.5 * sin(v * 44.0 + sin(rawPhi) * 1.4 + luma(tex0) * 3.8);
     vec3 bronzeBase = mix(vec3(0.10, 0.042, 0.008), vec3(0.42, 0.20, 0.04), fiber);
@@ -391,7 +463,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.93);
     col = bronzeBase * (0.22 + 0.88 * ndotlInner) * uLightColor + silkSheen + glassHi * 0.92;
     bounceColor = vec3(0.45, 0.24, 0.04);
-  } else if (uMaterialId < 10.5) {
+  }
+  if (!matDone && uMaterialId < 10.5) {
+    matDone = true;
     // 10: Osmanli Sedef (luminous nacre + pastel thin-film iridescence)
     float swirl = smoothstep(0.18, 0.86, luma(tex0));
     vec3 pearlBase = mix(vec3(0.68, 0.65, 0.59), vec3(0.84, 0.81, 0.75), swirl);
@@ -403,7 +477,9 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.86);
     col = nacre * 0.86 + glassHi * 0.68;
     bounceColor = vec3(0.36, 0.34, 0.31);
-  } else if (uMaterialId < 11.5) {
+  }
+  if (!matDone && uMaterialId < 11.5) {
+    matDone = true;
     // 11: Kraliyet Ametisti (Beer-Lambert transparent violet crystal + inner cord + lavender caustic)
     float crystal = smoothstep(0.14, 0.88, luma(tex0));
     vec3 sigma = mix(vec3(1.15, 3.85, 0.62), vec3(1.45, 4.45, 0.85), uPatina);
@@ -434,7 +510,9 @@ void main() {
     float thinRim = pow(1.0 - ndotv, 4.9);
     col = glassBody + causticGlow + glassHi * 1.06 + vec3(0.68, 0.26, 0.95) * (thinRim * 0.36);
     bounceColor = vec3(0.38, 0.12, 0.62);
-  } else {
+  }
+  if (!matDone && uMaterialId < 12.5) {
+    matDone = true;
     // 12: Pelesenk Agaci (crimson-auburn rosewood grain + satin wax patina)
     float grainStreak = 0.5 + 0.5 * sin(u * 24.0 + sin(v * 9.0) * 1.8 + luma(tex0) * 2.5);
     float poreSeed = hash21(floor(vec2(u * 150.0, v * 52.0)));
@@ -448,6 +526,32 @@ void main() {
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, waxGloss);
     col = roseCol * (0.20 + 0.92 * diff) * uLightColor + glassHi * (0.62 + 0.32 * uPatina);
     bounceColor = mix(vec3(0.32, 0.08, 0.04), vec3(0.16, 0.03, 0.02), uPatina);
+  }
+  if (!matDone && uMaterialId < 14.5) {
+    matDone = true;
+    // 14: Malakit Tasi (concentric emerald-forest organic mineral bands)
+    float ringCoord = length(vec2((u - 0.5) * 2.4, (v - 0.5) * 1.6)) * 18.0 + luma(tex0) * 5.2;
+    float bands = 0.5 + 0.5 * sin(ringCoord + sin(ringCoord * 0.45) * 1.4);
+    float fineBand = 0.5 + 0.5 * sin(ringCoord * 3.1 + u * 8.0);
+    vec3 deepMal = vec3(0.012, 0.09, 0.038);
+    vec3 emeraldMal = vec3(0.04, 0.38, 0.16);
+    vec3 mintMal = vec3(0.24, 0.72, 0.40);
+    vec3 malCol = mix(deepMal, emeraldMal, smoothstep(0.15, 0.85, bands));
+    malCol = mix(malCol, mintMal, smoothstep(0.68, 0.96, fineBand) * 0.55);
+    vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.90);
+    col = malCol * (0.22 + 0.90 * ndotlInner) * uLightColor + glassHi * 0.90;
+    bounceColor = vec3(0.05, 0.34, 0.14);
+  }
+  if (!matDone) {
+    // 15: 925 Gumus (solid sterling silver machined mirror + fine lathe brush)
+    float latheGrain = 0.92 + 0.08 * sin(p.y * 140.0 + luma(tex0) * 2.0);
+    vec3 f0 = vec3(0.94, 0.96, 0.99);
+    vec3 darkSilver = vec3(0.09, 0.105, 0.135);
+    vec3 envS = metalEnv(Rcoat, L, rimL, uLightColor);
+    float fresS = pow(1.0 - ndotv, 3.8);
+    col = (darkSilver * (0.34 + 0.90 * ndotlCoat) +
+        f0 * (0.44 * ndotlCoat + envS * 1.28 + fresS * 0.48)) * latheGrain;
+    bounceColor = vec3(0.26, 0.28, 0.32);
   }
 
   // Optional Silver / Gold Cakma equatorial pin inlay (uInlay > 0.5)

@@ -83,9 +83,11 @@ class SoundHapticService {
       case 'yesim':
       case 'akik':
       case 'ametist':
+      case 'malakit':
         return 'yesim';
       case 'oltu':
       case 'sedef':
+      case 'gumus':
       default:
         return 'oltu';
     }

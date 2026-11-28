@@ -51,6 +51,7 @@ class TasbeehCanvas extends StatelessWidget {
     required this.backdrop,
     required this.cordColor,
     required this.cutStyle,
+    this.beadSize = BeadSizeOption.medium,
     required this.inlayEnabled,
     required this.tiltX,
     required this.tiltY,
@@ -71,6 +72,7 @@ class TasbeehCanvas extends StatelessWidget {
   final StudioBackdrop backdrop;
   final CordColorOption cordColor;
   final BeadCutStyle cutStyle;
+  final BeadSizeOption beadSize;
   final bool inlayEnabled;
   final double tiltX;
   final double tiltY;
@@ -94,6 +96,7 @@ class TasbeehCanvas extends StatelessWidget {
         backdrop: backdrop,
         cordColor: cordColor,
         cutStyle: cutStyle,
+        beadSize: beadSize,
         inlayEnabled: inlayEnabled,
         tiltX: tiltX,
         tiltY: tiltY,
@@ -120,6 +123,7 @@ class _TasbeehPainter extends CustomPainter {
     required this.backdrop,
     required this.cordColor,
     required this.cutStyle,
+    required this.beadSize,
     required this.inlayEnabled,
     required this.tiltX,
     required this.tiltY,
@@ -139,6 +143,7 @@ class _TasbeehPainter extends CustomPainter {
   final StudioBackdrop backdrop;
   final CordColorOption cordColor;
   final BeadCutStyle cutStyle;
+  final BeadSizeOption beadSize;
   final bool inlayEnabled;
   final double tiltX;
   final double tiltY;
@@ -175,6 +180,10 @@ class _TasbeehPainter extends CustomPainter {
         return 12.0;
       case 'visne_kehribar':
         return 13.0;
+      case 'malakit':
+        return 14.0;
+      case 'gumus':
+        return 15.0;
       case 'kehribar':
       default:
         return 1.0;
@@ -195,6 +204,8 @@ class _TasbeehPainter extends CustomPainter {
         return const [0.46, 0.36, 0.16];
       case TasselStyle.silk:
         return const [0.16, 0.16, 0.18];
+      case TasselStyle.engravedMetal:
+        return const [0.44, 0.42, 0.38];
       case TasselStyle.silverKazaz:
         return const [0.40, 0.42, 0.46];
     }
@@ -224,6 +235,10 @@ class _TasbeehPainter extends CustomPainter {
         return const [0.55, 0.16, 0.92];
       case 'visne_kehribar':
         return const [0.85, 0.09, 0.24];
+      case 'malakit':
+        return const [0.04, 0.32, 0.14];
+      case 'gumus':
+        return const [0.22, 0.24, 0.28];
       case 'pelesenk':
       case 'kuka':
       case 'oltu':
@@ -241,6 +256,7 @@ class _TasbeehPainter extends CustomPainter {
       height: size.height,
       themeId: theme.id,
       cutStyle: cutStyle,
+      beadSizeScale: beadSize.scale,
     );
 
     final baseRgb =

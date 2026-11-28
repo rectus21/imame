@@ -24,12 +24,14 @@ class StudioRail extends StatefulWidget {
     required this.backdrop,
     required this.cordColor,
     required this.cutStyle,
+    this.beadSize = BeadSizeOption.medium,
     required this.inlayEnabled,
     this.imameShape = ImameShape.classic,
     required this.onSelectTheme,
     required this.onSelectBeadMode,
     required this.onSelectTassel,
     required this.onSelectCraftVisuals,
+    this.onSelectBeadSize,
     this.onSelectImameShape,
     required this.onTabChanged,
     required this.onClose,
@@ -45,6 +47,7 @@ class StudioRail extends StatefulWidget {
   final StudioBackdrop backdrop;
   final CordColorOption cordColor;
   final BeadCutStyle cutStyle;
+  final BeadSizeOption beadSize;
   final bool inlayEnabled;
   final ImameShape imameShape;
   final ValueChanged<TesbihTheme> onSelectTheme;
@@ -57,6 +60,7 @@ class StudioRail extends StatefulWidget {
     BeadCutStyle cutStyle,
     bool inlayEnabled,
   ) onSelectCraftVisuals;
+  final ValueChanged<BeadSizeOption>? onSelectBeadSize;
   final ValueChanged<ImameShape>? onSelectImameShape;
   final ValueChanged<StudioRailTab> onTabChanged;
   final VoidCallback onClose;
@@ -75,6 +79,7 @@ class _StudioRailState extends State<StudioRail> {
   late StudioBackdrop _backdrop;
   late CordColorOption _cordColor;
   late BeadCutStyle _cut;
+  late BeadSizeOption _beadSize;
   late bool _inlay;
   late ImameShape _imameShape;
 
@@ -95,6 +100,7 @@ class _StudioRailState extends State<StudioRail> {
         oldWidget.backdrop != widget.backdrop ||
         oldWidget.cordColor != widget.cordColor ||
         oldWidget.cutStyle != widget.cutStyle ||
+        oldWidget.beadSize != widget.beadSize ||
         oldWidget.inlayEnabled != widget.inlayEnabled ||
         oldWidget.imameShape != widget.imameShape) {
       _syncFromWidget();
@@ -110,6 +116,7 @@ class _StudioRailState extends State<StudioRail> {
     _backdrop = widget.backdrop;
     _cordColor = widget.cordColor;
     _cut = widget.cutStyle;
+    _beadSize = widget.beadSize;
     _inlay = widget.inlayEnabled;
     _imameShape = widget.imameShape;
   }
@@ -371,6 +378,8 @@ class _StudioRailState extends State<StudioRail> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
           children: [
+            _buildBeadSizeToggle(lang, accent),
+            const SizedBox(height: 10),
             for (final c in BeadCutStyle.values) _buildCutItem(c, lang, accent),
             const SizedBox(height: 8),
             _buildInlayToggle(s, accent),
@@ -622,6 +631,58 @@ class _StudioRailState extends State<StudioRail> {
     );
   }
 
+  Widget _buildBeadSizeToggle(AppLanguage lang, Color accent) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+      ),
+      child: Row(
+        children: [
+          for (final sz in BeadSizeOption.values)
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  setState(() => _beadSize = sz);
+                  widget.onSelectBeadSize?.call(sz);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: _beadSize == sz
+                        ? accent.withValues(alpha: 0.18)
+                        : Colors.transparent,
+                    border: Border.all(
+                      color: _beadSize == sz
+                          ? accent.withValues(alpha: 0.72)
+                          : Colors.transparent,
+                    ),
+                  ),
+                  child: Text(
+                    sz.label(lang),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Marcellus',
+                      fontSize: 10.5,
+                      color: _beadSize == sz
+                          ? _theme.inkPrimary
+                          : _theme.inkSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBeadCountToggle(Color accent) {
     return Container(
       padding: const EdgeInsets.all(3),
@@ -768,6 +829,9 @@ class _StudioRailState extends State<StudioRail> {
       BeadCutStyle.fici => (24.0, 20.0, 6.0),
       BeadCutStyle.capsule => (16.0, 28.0, 8.0),
       BeadCutStyle.badem => (14.0, 30.0, 10.0),
+      BeadCutStyle.beyzi => (20.0, 24.0, 10.0),
+      BeadCutStyle.silindir => (18.0, 26.0, 4.0),
+      BeadCutStyle.kesme => (22.0, 22.0, 3.0),
     };
 
     return Padding(
