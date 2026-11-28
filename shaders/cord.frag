@@ -165,8 +165,8 @@ void main() {
       surfaceShadowStrength = 0.76;
     } else if (uBackdrop >= 7.5) {
       // Turkuaz Çini: bright & busy glaze -> deeper gamma, stronger vignette
-      gammaK = 2.10; vigBase = 0.56; lightBase = 0.44; lightGain = 0.48; tintK = 0.10;
-      surfaceShadowStrength = 0.86;
+      gammaK = 2.45; vigBase = 0.46; lightBase = 0.34; lightGain = 0.42; tintK = 0.08;
+      surfaceShadowStrength = 0.88;
     }
     vec2 texUv = coverUv(uv, uSize, 0.55814);
     vec3 rawTex = texture(uBackdropTex, texUv).rgb;
@@ -174,6 +174,10 @@ void main() {
     float artVig = vigBase + (1.0 - vigBase) * radialVig;
     float lightMod = lightBase + lightGain * spotPool;
     bg = (linTex * lightMod * uLightColor + uBgTint * spotPool * tintK) * artVig;
+    if (uBackdrop >= 7.5) {
+      // Turkuaz Çini: extra header band shade so ivory title & counter stay crisp
+      bg *= mix(0.42, 1.0, smoothstep(0.03, 0.21, uv.y));
+    }
   } else {
     // 0: Siyah Kadife (Obsidian Velvet + micro-nap sheen + subtle theme separation aura)
     float nap1 = vnoise(px * vec2(0.16, 0.30));
