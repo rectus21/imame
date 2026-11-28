@@ -29,7 +29,7 @@ KEY FEATURES
 • 100% Offline & Private: Zero ads, zero accounts, zero tracking, and no internet permission required. Everything stays on your device.
 ```
 
-## Keywords (85 / 100 chars)
+## Keywords (86 / 100 chars)
 ```
 tasbeeh,dhikr,zikr,misbaha,subha,prayer beads,amber,islamic,meditation,counter,offline
 ```
