@@ -1,0 +1,20 @@
+{
+  "build": "1.0.0 (1)",
+  "checked_on": "2026-11-28",
+  "enforce": true,
+  "checks": {
+    "demo_account": "n/a - 100% offline app with no login or user accounts",
+    "live_backend": "n/a - 100% offline app with no remote server or API dependency",
+    "review_notes": "pass",
+    "screenshots_match_build": "pass",
+    "account_deletion_device_test": "n/a - app does not support account creation",
+    "privacy_labels_match_runtime": "pass",
+    "iap_reachable_by_reviewer": "n/a - no in-app purchases, subscriptions, or external payment flows"
+  },
+  "notes": {
+    "demo_account": "İmame operates offline without authentication.",
+    "live_backend": "All shaders, textures, audio WAVs, and preferences run locally on device.",
+    "privacy_labels_match_runtime": "App Store Privacy set to Data Not Collected; matches PrivacyInfo.xcprivacy.",
+    "iap_reachable_by_reviewer": "Completely free app with zero ads or in-app purchases."
+  }
+}

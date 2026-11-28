@@ -1,0 +1,109 @@
+name: iOS TestFlight Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'App Store build number (leave empty to use GitHub run number)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'ios-release-*'
+
+jobs:
+  build-and-upload-testflight:
+    name: Build Signed IPA & Upload to TestFlight
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis & tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Install Apple Certificate & Provisioning Profile
+        env:
+          P12_B64: ${{ secrets.APPLE_DISTRIBUTION_CERT_P12_BASE64 }}
+          P12_PASS: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$P12_B64" ] || [ -z "$PROFILE_B64" ] || [ -z "$TEAM_ID" ]; then
+            echo "Missing Apple signing secrets. See store_release/ios/05_testflight_ci_setup/README_TESTFLIGHT.md"
+            exit 1
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASS="imame-ci-keychain"
+          CERT_PATH="$RUNNER_TEMP/dist.p12"
+          PROFILE_PATH="$RUNNER_TEMP/imame.mobileprovision"
+
+          echo "$P12_B64" | base64 --decode > "$CERT_PATH"
+          echo "$PROFILE_B64" | base64 --decode > "$PROFILE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$P12_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          PROFILE_UUID=$(security cms -D -i "$PROFILE_PATH" | plutil -extract UUID raw -o - -)
+          PROFILE_NAME=$(security cms -D -i "$PROFILE_PATH" | plutil -extract Name raw -o - -)
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+
+          cp store_release/ios/05_testflight_ci_setup/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          sed -i '' "s/__APPLE_TEAM_ID__/$TEAM_ID/g" "$RUNNER_TEMP/ExportOptions.plist"
+          sed -i '' "s/__PROVISIONING_PROFILE_NAME__/$PROFILE_NAME/g" "$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Build Signed iOS IPA
+        env:
+          INPUT_BUILD: ${{ inputs.build_number }}
+        run: |
+          BUILD_NUM="${INPUT_BUILD:-$GITHUB_RUN_NUMBER}"
+          flutter build ipa --release \
+            --build-number="$BUILD_NUM" \
+            --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Upload Signed IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Imame-ios-signed-ipa
+          path: build/ios/ipa/*.ipa
+          if-no-files-found: error
+
+      - name: Upload IPA to TestFlight
+        env:
+          API_KEY_P8_B64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          if [ -z "$API_KEY_P8_B64" ] || [ -z "$API_KEY_ID" ] || [ -z "$API_ISSUER_ID" ]; then
+            echo "Missing App Store Connect API secrets. Skipping automatic TestFlight upload."
+            exit 0
+          fi
+
+          PRIVATE_KEYS_DIR="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$PRIVATE_KEYS_DIR"
+          echo "$API_KEY_P8_B64" | base64 --decode > "$PRIVATE_KEYS_DIR/AuthKey_${API_KEY_ID}.p8"
+          chmod 600 "$PRIVATE_KEYS_DIR/AuthKey_${API_KEY_ID}.p8"
+
+          IPA_FILE=$(ls build/ios/ipa/*.ipa | head -n 1)
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$IPA_FILE" \
+            --apiKey "$API_KEY_ID" \
+            --apiIssuer "$API_ISSUER_ID"
