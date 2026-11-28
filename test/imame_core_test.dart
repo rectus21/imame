@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesbih_3d/l10n/app_strings.dart';
 import 'package:tesbih_3d/models/engraving_config.dart';
 import 'package:tesbih_3d/models/tesbih_theme.dart';
 import 'package:tesbih_3d/models/tesbihat_guide.dart';
+import 'package:tesbih_3d/services/home_widget_service.dart';
 import 'package:tesbih_3d/services/imame_engraver.dart';
 import 'package:tesbih_3d/services/sound_haptic_service.dart';
 import 'package:tesbih_3d/services/storage_service.dart';
@@ -996,6 +998,158 @@ void main() {
       await tester.tap(find.text('Kapat'));
       await tester.pumpAndSettle();
       expect(find.text('Cam Sayfa İçeriği'), findsNothing);
+    });
+  });
+
+  group('HomeWidgetService & Android Home Screen Widget', () {
+    test('TesbihPhysics.applyExternalDelta handles single & multi-round rollovers and ignores <= 0', () {
+      final p33 = TesbihPhysics(beadMode: 33, initialCount: 30, initialRound: 1, initialLifetimeCount: 63);
+      p33.applyExternalDelta(0);
+      p33.applyExternalDelta(-5);
+      expect(p33.count, 30);
+      expect(p33.round, 1);
+      expect(p33.lifetimeCount, 63);
+
+      // +4 wraps once across 33 -> count = 1, round = 2, lifetime = 67
+      p33.applyExternalDelta(4);
+      expect(p33.count, 1);
+      expect(p33.round, 2);
+      expect(p33.lifetimeCount, 67);
+
+      // Multi-round jump +70 -> 71 total in round -> 2 more rounds, count = 5
+      p33.applyExternalDelta(70);
+      expect(p33.count, 5);
+      expect(p33.round, 4);
+      expect(p33.lifetimeCount, 137);
+
+      final p99 = TesbihPhysics(beadMode: 99, initialCount: 95, initialRound: 0, initialLifetimeCount: 95);
+      p99.applyExternalDelta(6);
+      expect(p99.count, 2);
+      expect(p99.round, 1);
+      expect(p99.lifetimeCount, 101);
+    });
+
+    test('WidgetSnapshot.fromAppState resolves Tesbihat stages, custom dhikrs & daily counts', () {
+      final now = DateTime(2026, 11, 28, 12, 45);
+      final todayKey = StorageService.dateKey(now);
+      final tesbihatSnap = WidgetSnapshot.fromAppState(
+        dhikr: DhikrItem.defaults.first,
+        beadCount: 12,
+        beadMode: 33,
+        roundCount: 1, // Elhamdülillah
+        lifetimeCount: 45,
+        dailyCounts: {todayKey: 45},
+        language: AppLanguage.tr,
+        hapticsEnabled: true,
+        accentColor: const Color(0xFFD4B886),
+        now: now,
+      );
+      expect(tesbihatSnap.dhikrTitle, 'Elhamdülillah');
+      expect(tesbihatSnap.dhikrArabic, TesbihatStage.stages[1].arabic);
+      expect(tesbihatSnap.todayCount, 45);
+      expect(tesbihatSnap.todayKey, todayKey);
+      expect(tesbihatSnap.toMap().length, 11);
+      expect(tesbihatSnap.toMap()['languageCode'], 'tr');
+      expect(tesbihatSnap.toMap()['hapticsEnabled'], isTrue);
+
+      const custom = DhikrItem(
+        id: 'custom_ya_latif',
+        arabic: 'يَا لَطِيفُ',
+        titleTr: 'Ya Latif',
+        titleEn: 'Ya Latif',
+        meaningTr: 'Hedef: 129',
+        meaningEn: 'Target: 129',
+        targetPerRound: 129,
+        isCustom: true,
+      );
+      final customSnap = WidgetSnapshot.fromAppState(
+        dhikr: custom,
+        beadCount: 9,
+        beadMode: 99,
+        roundCount: 2,
+        lifetimeCount: 207,
+        dailyCounts: const {},
+        language: AppLanguage.en,
+        hapticsEnabled: false,
+        accentColor: const Color(0xFFEBC05E),
+        now: now,
+      );
+      expect(customSnap.dhikrTitle, 'Ya Latif');
+      expect(customSnap.dhikrArabic, 'يَا لَطِيفُ');
+      expect(customSnap.todayCount, 0);
+      expect(customSnap.languageCode, 'en');
+    });
+
+    test('HomeWidgetService communicates via MethodChannel and handles missing plugins gracefully', () async {
+      final svc = HomeWidgetService();
+      final snap = WidgetSnapshot.fromAppState(
+        dhikr: DhikrItem.defaults[1],
+        beadCount: 7,
+        beadMode: 33,
+        roundCount: 0,
+        lifetimeCount: 7,
+        dailyCounts: {StorageService.dateKey(DateTime(2026, 11, 28)): 7},
+        language: AppLanguage.tr,
+        hapticsEnabled: true,
+        accentColor: const Color(0xFFD4B886),
+        now: DateTime(2026, 11, 28),
+      );
+
+      // Without a platform handler, both calls must succeed/return 0 gracefully.
+      await svc.syncSnapshot(snap);
+      expect(await svc.consumePendingDelta(), 0);
+
+      final recordedCalls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(HomeWidgetService.channel, (call) async {
+        recordedCalls.add(call);
+        if (call.method == 'consumePendingDelta') return 5;
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(HomeWidgetService.channel, null);
+      });
+
+      await svc.syncSnapshot(snap);
+      final delta = await svc.consumePendingDelta();
+
+      expect(recordedCalls.length, 2);
+      expect(recordedCalls[0].method, 'updateWidget');
+      final args = Map<String, dynamic>.from(recordedCalls[0].arguments as Map);
+      expect(args['dhikrTitle'], 'Estağfirullah');
+      expect(args['beadCount'], 7);
+      expect(args['todayCount'], 7);
+      expect(delta, 5);
+    });
+
+    test('Android native home widget files and Manifest receiver exist cleanly', () {
+      for (final rel in const [
+        'android/app/src/main/kotlin/com/rectus/tesbih_3d/ImameWidgetProvider.kt',
+        'android/app/src/main/kotlin/com/rectus/tesbih_3d/MainActivity.kt',
+        'android/app/src/main/res/values/strings.xml',
+        'android/app/src/main/res/drawable/widget_bg.xml',
+        'android/app/src/main/res/drawable/widget_increment_btn.xml',
+        'android/app/src/main/res/layout/imame_widget.xml',
+        'android/app/src/main/res/xml/imame_widget_info.xml',
+      ]) {
+        final f = File(rel);
+        expect(f.existsSync(), isTrue, reason: 'Missing widget file: $rel');
+      }
+
+      final mainKt = File('android/app/src/main/kotlin/com/rectus/tesbih_3d/MainActivity.kt').readAsStringSync();
+      expect(mainKt, contains('com.rectus.tesbih_3d/home_widget'));
+      expect(mainKt, contains('updateWidget'));
+      expect(mainKt, contains('consumePendingDelta'));
+
+      final providerKt = File('android/app/src/main/kotlin/com/rectus/tesbih_3d/ImameWidgetProvider.kt').readAsStringSync();
+      expect(providerKt, contains('ACTION_WIDGET_INCREMENT'));
+      expect(providerKt, contains('FLAG_IMMUTABLE'));
+
+      final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      expect(manifest, contains('android:name=".ImameWidgetProvider"'));
+      expect(manifest, contains('android.appwidget.action.APPWIDGET_UPDATE'));
+      expect(manifest, contains('@xml/imame_widget_info'));
     });
   });
 }

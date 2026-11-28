@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">İmame Zikir</string>
+    <string name="widget_description">Ana ekrandan günlük zikir sayacını takip edin ve tek dokunuşla sayın.</string>
+</resources>

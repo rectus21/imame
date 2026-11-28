@@ -313,6 +313,17 @@ class TesbihPhysics {
     _flightDist = 0.0;
   }
 
+  /// Applies beads counted externally (e.g. from the Android home screen widget)
+  /// with full single/multi-round rollover.
+  void applyExternalDelta(int delta) {
+    if (delta <= 0) return;
+    final totalInRound = _count + delta;
+    final addedRounds = totalInRound ~/ _beadMode;
+    _count = totalInRound % _beadMode;
+    _round = (_round + addedRounds).clamp(0, 99999);
+    _lifetimeCount = (_lifetimeCount + delta).clamp(0, 100000000);
+  }
+
   void tick(double dt, {double gravityBiasX = 0.0}) {
     final safeDt = dt.clamp(0.001, 0.05);
 

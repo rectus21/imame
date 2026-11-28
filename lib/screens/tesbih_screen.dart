@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_strings.dart';
 import '../models/engraving_config.dart';
 import '../models/tesbih_theme.dart';
+import '../services/home_widget_service.dart';
 import '../services/imame_engraver.dart';
 import '../services/sound_haptic_service.dart';
 import '../services/storage_service.dart';
@@ -35,10 +36,11 @@ class TesbihScreen extends StatefulWidget {
 }
 
 class _TesbihScreenState extends State<TesbihScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final StorageService _storage = StorageService();
   final SoundHapticService _audio = SoundHapticService();
   final ImameEngraver _engraver = ImameEngraver();
+  final HomeWidgetService _homeWidget = HomeWidgetService();
   final TiltService _tilt = TiltService();
   final FocusNode _focusNode = FocusNode();
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
@@ -98,8 +100,51 @@ class _TesbihScreenState extends State<TesbihScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _physics = TesbihPhysics();
     _boot();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_initializing) {
+      unawaited(_syncPendingWidgetDelta());
+    }
+  }
+
+  Future<void> _pushWidgetSnapshot() async {
+    final snapshot = WidgetSnapshot.fromAppState(
+      dhikr: _dhikr,
+      beadCount: _physics.count,
+      beadMode: _physics.beadMode,
+      roundCount: _physics.round,
+      lifetimeCount: _physics.lifetimeCount,
+      dailyCounts: _dailyCounts,
+      language: _language,
+      hapticsEnabled: _audio.hapticsEnabled,
+      accentColor: _theme.inkAccent,
+    );
+    await _homeWidget.syncSnapshot(snapshot);
+  }
+
+  Future<void> _syncPendingWidgetDelta() async {
+    final delta = await _homeWidget.consumePendingDelta();
+    if (delta <= 0 || !mounted) return;
+    final key = StorageService.dateKey(DateTime.now());
+    final updatedDaily = Map<String, int>.from(_dailyCounts);
+    updatedDaily[key] = (updatedDaily[key] ?? 0) + delta;
+
+    setState(() {
+      _physics.applyExternalDelta(delta);
+      _dailyCounts = updatedDaily;
+    });
+    await _storage.saveCounts(
+      _physics.count,
+      _physics.round,
+      _physics.lifetimeCount,
+    );
+    await _storage.saveDailyCounts(updatedDaily);
+    unawaited(_pushWidgetSnapshot());
   }
 
   Future<void> _boot() async {
@@ -118,6 +163,20 @@ class _TesbihScreenState extends State<TesbihScreen>
         initialRound: saved.roundCount,
         initialLifetimeCount: saved.lifetimeCount,
       );
+
+      final bootDailyCounts = Map<String, int>.from(saved.dailyCounts);
+      final pendingWidgetDelta = await _homeWidget.consumePendingDelta();
+      if (pendingWidgetDelta > 0) {
+        _physics.applyExternalDelta(pendingWidgetDelta);
+        final key = StorageService.dateKey(DateTime.now());
+        bootDailyCounts[key] = (bootDailyCounts[key] ?? 0) + pendingWidgetDelta;
+        await _storage.saveCounts(
+          _physics.count,
+          _physics.round,
+          _physics.lifetimeCount,
+        );
+        await _storage.saveDailyCounts(bootDailyCounts);
+      }
 
       final patina = _physics.patinaProgress(enabled: saved.patinaEnabled);
       final results = await Future.wait([
@@ -150,7 +209,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         _zenModeEnabled = saved.zenModeEnabled;
         _tiltLightEnabled = saved.tiltLightEnabled;
         _volumeKeyCountEnabled = saved.volumeKeyCountEnabled;
-        _dailyCounts = Map<String, int>.from(saved.dailyCounts);
+        _dailyCounts = bootDailyCounts;
         _shaders = results[0] as TasbeehShaders;
         _stoneImage = results[1] as ui.Image;
         _glyphMaskImage = results[2] as ui.Image;
@@ -158,6 +217,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         _initializing = false;
       });
 
+      unawaited(_pushWidgetSnapshot());
       _ticker = createTicker(_onTick)..start();
     } catch (e) {
       if (!mounted) return;
@@ -181,6 +241,7 @@ class _TesbihScreenState extends State<TesbihScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     ImameToast.dismiss();
     _resetArmTimer?.cancel();
     _zenIdleTimer?.cancel();
@@ -270,6 +331,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       event.lifetimeCount,
     );
     await _storage.saveDailyCounts(updatedDaily);
+    unawaited(_pushWidgetSnapshot());
 
     if (_patinaEnabled && event.lifetimeCount == 225) {
       unawaited(_refreshStoneTexture());
@@ -411,6 +473,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     await _storage.saveTassel(_tasselStyle, _tasselTip);
     await _storage.saveEngraving(nextEng);
     await _refreshStoneTexture();
+    unawaited(_pushWidgetSnapshot());
   }
 
   Future<void> _selectBeadMode(int mode) async {
@@ -422,6 +485,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       _physics.round,
       _physics.lifetimeCount,
     );
+    unawaited(_pushWidgetSnapshot());
   }
 
   Future<void> _selectTassel(TasselStyle style, TasselTip tip) async {
@@ -607,6 +671,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     await _storage.saveDhikr(fatima.id);
     await _storage.saveBeadMode(33);
     await _storage.saveCounts(nextCount, nextRound, _physics.lifetimeCount);
+    unawaited(_pushWidgetSnapshot());
     final stage = TesbihatStage.forRound(nextRound);
     _showToast(
       AppStrings(_language).tesbihatStageToast(stage.title(_language)),
@@ -642,6 +707,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         onSelect: (item) {
           setState(() => _dhikr = item);
           unawaited(_storage.saveDhikr(item.id));
+          unawaited(_pushWidgetSnapshot());
         },
         onAddCustom: (item) {
           setState(() => _customDhikrs = [..._customDhikrs, item]);
@@ -661,6 +727,7 @@ class _TesbihScreenState extends State<TesbihScreen>
             }
           });
           unawaited(_storage.saveCustomDhikrs(_customDhikrs));
+          unawaited(_pushWidgetSnapshot());
         },
       ),
     );
@@ -742,6 +809,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     if (oldMask != null) {
       SchedulerBinding.instance.addPostFrameCallback((_) => oldMask.dispose());
     }
+    unawaited(_pushWidgetSnapshot());
   }
 
   Future<void> _openSettings() async {
@@ -809,6 +877,7 @@ class _TesbihScreenState extends State<TesbihScreen>
             tiltLightEnabled: tiltLightEnabled,
             volumeKeyCountEnabled: volumeKeyCountEnabled,
           ));
+          unawaited(_pushWidgetSnapshot());
         },
       ),
     );
@@ -854,6 +923,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       _physics.reset();
     });
     unawaited(_storage.saveCounts(0, 0, _physics.lifetimeCount));
+    unawaited(_pushWidgetSnapshot());
     _showToast(
       AppStrings(_language).counterResetToast,
       icon: Icons.refresh_rounded,
