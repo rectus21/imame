@@ -8,13 +8,38 @@ import 'package:flutter/services.dart';
 import '../models/engraving_config.dart';
 import '../models/tesbih_theme.dart';
 
+typedef ImageAssetLoader = Future<ui.Image> Function(String assetPath);
+
 /// Loads cached seamless macro stone textures and rasterizes razor-sharp
 /// calligraphic glyph masks (`ui.Image`) consumed directly by the analytic
 /// GLSL fragment shaders (`bead.frag` and `imame.frag`).
 class ImameEngraver {
+  ImameEngraver({ImageAssetLoader? imageAssetLoader})
+      : _imageAssetLoader = imageAssetLoader ?? _decodeAsset;
+
   static const int texSize = 512;
+  final ImageAssetLoader _imageAssetLoader;
   final Map<String, ui.Image> _stoneTextureCache = {};
   final Map<String, ui.Image> _backdropTextureCache = {};
+  final Map<String, Future<ui.Image>> _stoneTextureLoads = {};
+  final Map<String, Future<ui.Image>> _backdropTextureLoads = {};
+  bool _disposed = false;
+
+  @visibleForTesting
+  int get debugStoneCacheCount => _stoneTextureCache.length;
+
+  static Future<ui.Image> _decodeAsset(String path) async {
+    final data = await rootBundle.load(path);
+    final bytes =
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    final codec = await ui.instantiateImageCodec(bytes);
+    try {
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } finally {
+      codec.dispose();
+    }
+  }
 
   /// Returns the bundled texture asset path for bespoke studio backdrops,
   /// or `null` when the backdrop is synthesized procedurally in `cord.frag`.
@@ -49,19 +74,35 @@ class ImameEngraver {
 
   /// Loads and caches the GPU image for [backdrop], returning `null` for procedural ones.
   Future<ui.Image?> loadBackdropTexture(StudioBackdrop backdrop) async {
+    if (_disposed) {
+      throw StateError('ImameEngraver has been disposed');
+    }
     final path = backdropAssetPath(backdrop);
     if (path == null) return null;
     final existing = _backdropTextureCache[path];
     if (existing != null) return existing;
+    final pending = _backdropTextureLoads[path];
+    if (pending != null) return pending;
 
-    final data = await rootBundle.load(path);
-    final bytes =
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    codec.dispose();
-    _backdropTextureCache[path] = frame.image;
-    return frame.image;
+    final load = _loadAndCacheBackdrop(path);
+    _backdropTextureLoads[path] = load;
+    try {
+      return await load;
+    } finally {
+      if (identical(_backdropTextureLoads[path], load)) {
+        _backdropTextureLoads.remove(path);
+      }
+    }
+  }
+
+  Future<ui.Image> _loadAndCacheBackdrop(String path) async {
+    final image = await _imageAssetLoader(path);
+    if (_disposed) {
+      image.dispose();
+      return image;
+    }
+    _backdropTextureCache[path] = image;
+    return image;
   }
 
   static String _textureThemeKey(String themeId) {
@@ -92,22 +133,38 @@ class ImameEngraver {
     String themeId, {
     bool agedPatina = false,
   }) async {
+    if (_disposed) {
+      throw StateError('ImameEngraver has been disposed');
+    }
     final assetTheme = _textureThemeKey(themeId);
     final key = '${assetTheme}_${agedPatina ? "patina" : "base"}';
     final existing = _stoneTextureCache[key];
     if (existing != null) return existing;
+    final pending = _stoneTextureLoads[key];
+    if (pending != null) return pending;
 
     final path = agedPatina
         ? 'assets/textures/${assetTheme}_imame_patina.png'
         : 'assets/textures/${assetTheme}_imame_base.png';
-    final data = await rootBundle.load(path);
-    final bytes =
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    codec.dispose();
-    _stoneTextureCache[key] = frame.image;
-    return frame.image;
+    final load = _loadAndCacheStone(key, path);
+    _stoneTextureLoads[key] = load;
+    try {
+      return await load;
+    } finally {
+      if (identical(_stoneTextureLoads[key], load)) {
+        _stoneTextureLoads.remove(key);
+      }
+    }
+  }
+
+  Future<ui.Image> _loadAndCacheStone(String key, String path) async {
+    final image = await _imageAssetLoader(path);
+    if (_disposed) {
+      image.dispose();
+      return image;
+    }
+    _stoneTextureCache[key] = image;
+    return image;
   }
 
   static bool containsArabic(String s) {
@@ -238,6 +295,8 @@ class ImameEngraver {
   }
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     for (final img in _stoneTextureCache.values) {
       img.dispose();
     }
@@ -246,5 +305,7 @@ class ImameEngraver {
       img.dispose();
     }
     _backdropTextureCache.clear();
+    _stoneTextureLoads.clear();
+    _backdropTextureLoads.clear();
   }
 }

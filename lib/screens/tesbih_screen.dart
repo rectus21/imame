@@ -72,6 +72,8 @@ class _TesbihScreenState extends State<TesbihScreen>
   ui.Image? _stoneImage;
   ui.Image? _glyphMaskImage;
   ui.Image? _backdropImage;
+  int _stoneLoadToken = 0;
+  int _glyphLoadToken = 0;
   int _backdropLoadToken = 0;
   Ticker? _ticker;
   Duration _lastTick = Duration.zero;
@@ -253,6 +255,9 @@ class _TesbihScreenState extends State<TesbihScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stoneLoadToken++;
+    _glyphLoadToken++;
+    _backdropLoadToken++;
     ImameToast.dismiss();
     _resetArmTimer?.cancel();
     _zenIdleTimer?.cancel();
@@ -295,16 +300,20 @@ class _TesbihScreenState extends State<TesbihScreen>
   }
 
   Future<void> _refreshStoneTexture() async {
+    if (!mounted) return;
+    final token = ++_stoneLoadToken;
     final patina = _physics.patinaProgress(enabled: _patinaEnabled);
     final img =
         await _engraver.loadStoneTexture(_theme.id, agedPatina: patina >= 0.45);
-    if (!mounted) return;
+    if (!mounted || token != _stoneLoadToken) return;
     setState(() => _stoneImage = img);
   }
 
   Future<void> _refreshGlyphMask(EngravingConfig cfg) async {
+    if (!mounted) return;
+    final token = ++_glyphLoadToken;
     final nextMask = await _engraver.renderGlyphMask(cfg);
-    if (!mounted) {
+    if (!mounted || token != _glyphLoadToken) {
       nextMask.dispose();
       return;
     }
@@ -850,12 +859,23 @@ class _TesbihScreenState extends State<TesbihScreen>
     });
 
     final patina = _physics.patinaProgress(enabled: saved.patinaEnabled);
-    final token = ++_backdropLoadToken;
+    final stoneToken = ++_stoneLoadToken;
+    final glyphToken = ++_glyphLoadToken;
+    final backdropToken = ++_backdropLoadToken;
     final nextStone =
         await _engraver.loadStoneTexture(theme.id, agedPatina: patina >= 0.45);
+    if (!mounted || stoneToken != _stoneLoadToken) return;
     final nextMask = await _engraver.renderGlyphMask(saved.engraving);
+    if (!mounted ||
+        stoneToken != _stoneLoadToken ||
+        glyphToken != _glyphLoadToken) {
+      nextMask.dispose();
+      return;
+    }
     final nextBg = await _engraver.loadBackdropTexture(saved.backdrop);
-    if (!mounted) {
+    if (!mounted ||
+        stoneToken != _stoneLoadToken ||
+        glyphToken != _glyphLoadToken) {
       nextMask.dispose();
       return;
     }
@@ -863,7 +883,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     setState(() {
       _stoneImage = nextStone;
       _glyphMaskImage = nextMask;
-      if (token == _backdropLoadToken) {
+      if (backdropToken == _backdropLoadToken) {
         _backdropImage = nextBg;
       }
     });
