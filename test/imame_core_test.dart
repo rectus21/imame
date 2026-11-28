@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -483,6 +484,73 @@ void main() {
       imgLatin.dispose();
       imgArabic.dispose();
       engraver.dispose();
+    });
+
+    test('ImameEngraver deduplicates concurrent texture decodes', () async {
+      final gate = Completer<void>();
+      var decodeCount = 0;
+      final engraver = ImameEngraver(
+        imageAssetLoader: (_) async {
+          decodeCount++;
+          await gate.future;
+          final recorder = ui.PictureRecorder();
+          final canvas = Canvas(recorder);
+          canvas.drawColor(const Color(0xFF000000), BlendMode.src);
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(2, 2);
+          picture.dispose();
+          return image;
+        },
+      );
+
+      final first = engraver.loadStoneTexture('oltu');
+      final second = engraver.loadStoneTexture('oltu');
+      await Future<void>.delayed(Duration.zero);
+      expect(decodeCount, 1);
+
+      gate.complete();
+      final images = await Future.wait([first, second]);
+      expect(identical(images[0], images[1]), isTrue);
+      expect(decodeCount, 1);
+      engraver.dispose();
+    });
+
+    test('ImameEngraver does not repopulate cache after disposal', () async {
+      final gate = Completer<void>();
+      final engraver = ImameEngraver(
+        imageAssetLoader: (_) async {
+          await gate.future;
+          final recorder = ui.PictureRecorder();
+          final canvas = Canvas(recorder);
+          canvas.drawColor(const Color(0xFF000000), BlendMode.src);
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(2, 2);
+          picture.dispose();
+          return image;
+        },
+      );
+
+      final pending = engraver.loadStoneTexture('oltu');
+      await Future<void>.delayed(Duration.zero);
+      engraver.dispose();
+      gate.complete();
+      await pending;
+
+      expect(engraver.debugStoneCacheCount, 0);
+    });
+
+    test('ImameEngraver rejects new loads after disposal', () async {
+      final engraver = ImameEngraver();
+      engraver.dispose();
+
+      await expectLater(
+        engraver.loadStoneTexture('oltu'),
+        throwsStateError,
+      );
+      await expectLater(
+        engraver.loadBackdropTexture(StudioBackdrop.emerald),
+        throwsStateError,
+      );
     });
 
     test('ImameShape exposes 5 unique lathe profiles and round-trips through EngravingConfig', () {
