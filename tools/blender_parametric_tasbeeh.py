@@ -22,7 +22,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Parametric 3D Tasbeeh GLB Builder")
     parser.add_argument(
         "--cut",
-        choices=["beyzi", "silindir", "arpa", "kesme", "all"],
+        choices=["beyzi", "silindir", "arpa", "kesme", "uzun_kesim", "all"],
         default="all",
         help="Bead cut profile to generate",
     )
@@ -47,6 +47,9 @@ def build_bead_profile(
     steps: int = 36,
 ) -> list[tuple[float, float]]:
     """Returns (radius, z) lathe profile points including inner countersunk bore hole."""
+    if cut == "uzun_kesim" and abs(length - 11.0) < 0.01 and abs(diameter - 9.0) < 0.01:
+        length = 20.0
+        diameter = 8.0
     half_len = length * 0.5
     max_r = diameter * 0.5
     bore_r = min(max_r * 0.45, max(0.35, bore * 0.5))
@@ -66,6 +69,15 @@ def build_bead_profile(
             ovoid = 1.0 + 0.07 * y * (1.0 - ay)
             r_frac = math.sqrt(max(0.0, 1.0 - ay * ay)) * ovoid
             r = max(bore_r + bevel_clamped * 0.35, max_r * r_frac)
+        elif cut == "uzun_kesim":
+            corner_y = 0.88
+            if ay <= corner_y:
+                r = max_r
+            else:
+                ky = min(1.0, (ay - corner_y) / (1.0 - corner_y))
+                r = (max_r - bevel_clamped) + bevel_clamped * math.sqrt(max(0.0, 1.0 - ky * ky))
+                z = math.copysign(half_len - bevel_clamped + bevel_clamped * ky, y)
+            r = max(bore_r + bevel_clamped * 0.35, r)
         elif cut == "silindir":
             corner_y = 0.78
             if ay <= corner_y:
@@ -141,7 +153,11 @@ def export_cuts_with_blender(args: argparse.Namespace) -> None:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    cuts = ["beyzi", "silindir", "arpa", "kesme"] if args.cut == "all" else [args.cut]
+    cuts = (
+        ["beyzi", "silindir", "arpa", "kesme", "uzun_kesim"]
+        if args.cut == "all"
+        else [args.cut]
+    )
 
     for cut in cuts:
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -169,9 +185,15 @@ if __name__ == "__main__":
     try:
         import bpy  # type: ignore  # noqa: F401
     except ImportError:
-        cuts = ["beyzi", "silindir", "arpa", "kesme"] if parsed.cut == "all" else [parsed.cut]
+        cuts = (
+            ["beyzi", "silindir", "arpa", "kesme", "uzun_kesim"]
+            if parsed.cut == "all"
+            else [parsed.cut]
+        )
         for c in cuts:
             prof = build_bead_profile(c, parsed.length, parsed.diameter, parsed.bore, parsed.bevel)
-            print(f"[dry-run] cut={c} profile_pts={len(prof)} span={parsed.length}x{parsed.diameter}mm")
+            eff_len = 20.0 if (c == "uzun_kesim" and abs(parsed.length - 11.0) < 0.01) else parsed.length
+            eff_dia = 8.0 if (c == "uzun_kesim" and abs(parsed.diameter - 9.0) < 0.01) else parsed.diameter
+            print(f"[dry-run] cut={c} profile_pts={len(prof)} span={eff_len}x{eff_dia}mm")
         sys.exit(0)
     export_cuts_with_blender(parsed)

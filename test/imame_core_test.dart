@@ -497,7 +497,7 @@ void main() {
       expect(ImameShape.fromId('unknown'), ImameShape.classic);
     });
 
-    test('exposes all 16 themes and Tesbih-i Fatima cycles Subhanallah -> Elhamdulillah -> Allahu Ekber', () {
+    test('exposes all 17 themes and Tesbih-i Fatima cycles Subhanallah -> Elhamdulillah -> Allahu Ekber', () {
       expect(
         TesbihTheme.all.map((t) => t.id),
         [
@@ -517,6 +517,7 @@ void main() {
           'visne_kehribar',
           'malakit',
           'gumus',
+          'saf_altin',
         ],
       );
       expect(EngravingMetal.values.length, 2);
@@ -677,7 +678,7 @@ void main() {
   });
 
   group('SoundHapticService realistic acoustic routing & shuffle-bag', () {
-    test('maps all 16 themes to 5 distinct acoustic material folders', () {
+    test('maps all 17 themes to 5 distinct acoustic material folders', () {
       final svc = SoundHapticService(random: math.Random(42));
       expect(svc.soundFolderForTheme('oltu'), 'oltu');
       expect(svc.soundFolderForTheme('kehribar'), 'kehribar');
@@ -695,6 +696,7 @@ void main() {
       expect(svc.soundFolderForTheme('pelesenk'), 'kuka');
       expect(svc.soundFolderForTheme('malakit'), 'yesim');
       expect(svc.soundFolderForTheme('gumus'), 'oltu');
+      expect(svc.soundFolderForTheme('saf_altin'), 'oltu');
     });
 
     test('8-take shuffle bag yields 1..8 with no consecutive repeats', () {
@@ -1303,6 +1305,78 @@ void main() {
       expect(File('android/app/proguard-rules.pro').existsSync(), isTrue);
       expect(File('android/key.properties.example').existsSync(), isTrue);
       expect(File('android/app/src/main/res/values/colors.xml').existsSync(), isTrue);
+    });
+
+    testWidgets('Uzun Kesim (2.5:1), Saf Altin 24K PBR, and Altin Saltanat preset work cleanly', (tester) async {
+      final gold = TesbihTheme.byId('saf_altin');
+      expect(gold.id, 'saf_altin');
+      expect(gold.stoneBaseRgb, [212, 175, 55]); // #D4AF37
+      expect(gold.stoneRoughness, closeTo(0.18, 0.001));
+      expect(gold.defaultMetal, EngravingMetal.gold24k);
+      expect(gold.defaultTasselStyle, TasselStyle.goldSystem);
+      expect(TesbihPhysics.materialWeightFor('saf_altin'), greaterThan(1.2));
+
+      final p = TesbihPhysics(beadMode: 33, initialCount: 10);
+      for (final size in BeadSizeOption.values) {
+        final frame = p.computeFrame(
+          width: 412,
+          height: 892,
+          themeId: 'saf_altin',
+          cutStyle: BeadCutStyle.uzunKesim,
+          beadSizeScale: size.scale,
+        );
+        final regularBeads = frame.beads.where((b) => !b.isDurak).toList();
+        expect(regularBeads, isNotEmpty);
+        expect(regularBeads.first.shape, BeadShapeKind.uzunKesim);
+        expect(regularBeads.first.ry / regularBeads.first.rx, closeTo(2.5, 0.01));
+        for (var i = 0; i + 1 < frame.beads.length; i++) {
+          final a = frame.beads[i];
+          final b = frame.beads[i + 1];
+          expect(b.cy - a.cy, greaterThanOrEqualTo(a.ry + b.ry));
+        }
+      }
+
+      var presetTapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.centerRight,
+              child: StudioRail(
+                width: 180,
+                strings: const AppStrings(AppLanguage.tr),
+                currentTheme: TesbihTheme.all.first,
+                beadMode: 33,
+                tasselStyle: TasselStyle.silk,
+                tasselTip: TasselTip.tulip,
+                atmosphere: StudioAtmosphere.museum,
+                backdrop: StudioBackdrop.velvet,
+                cordColor: CordColorOption.auto,
+                cutStyle: BeadCutStyle.auto,
+                inlayEnabled: false,
+                onSelectTheme: (_) {},
+                onSelectBeadMode: (_) {},
+                onSelectTassel: (_, _) {},
+                onSelectCraftVisuals: (_, _, _, _, _) {},
+                onSelectAltinSaltanat: () => presetTapped = true,
+                onTabChanged: (_) {},
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Altın Saltanat'), findsOneWidget);
+      await tester.tap(find.text('Altın Saltanat'));
+      await tester.pumpAndSettle();
+      expect(presetTapped, isTrue);
+
+      await tester.tap(find.text('Kesim'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Uzun Kesim'), 200);
+      expect(find.text('Uzun Kesim'), findsOneWidget);
     });
   });
 }

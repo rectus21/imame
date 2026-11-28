@@ -515,7 +515,8 @@ void main() {
       stoneCol = malCol * (0.22 + 0.90 * ndotlInner) * uLightColor + glassHi * 0.90;
       stoneBounce = vec3(0.05, 0.34, 0.14);
     }
-    if (!matDone) {
+    if (!matDone && uMaterialId < 15.5) {
+      matDone = true;
       float latheGrain = 0.92 + 0.08 * sin(tClamped * 190.0 + luma(stoneTex) * 2.0);
       vec3 f0 = vec3(0.94, 0.96, 0.99);
       vec3 darkSilver = vec3(0.09, 0.105, 0.135);
@@ -524,6 +525,21 @@ void main() {
       stoneCol = (darkSilver * (0.34 + 0.90 * ndotlCoat) +
           f0 * (0.44 * ndotlCoat + envS * 1.28 + fresS * 0.48)) * latheGrain;
       stoneBounce = vec3(0.26, 0.28, 0.32);
+    }
+    if (!matDone) {
+      // 16: Saf Altin (24K polished solid gold, base #D4AF37, metalness 1.0, roughness 0.18, zero emission)
+      float brushLathe = 0.95 + 0.05 * sin(tClamped * 220.0 + luma(stoneTex) * 2.4);
+      float microScratch = hash21(floor(vec2(texU * 190.0, tClamped * 120.0)));
+      float scratchMod = mix(0.93, 1.04, smoothstep(0.75, 0.98, microScratch));
+      vec3 f0Gold = vec3(0.831, 0.686, 0.216);
+      vec3 deepGold = vec3(0.085, 0.058, 0.010);
+      vec3 Ng = normalize(Ncoat + vec3(0.0, (microScratch - 0.5) * 0.035, 0.0));
+      vec3 envG = metalEnv(reflect(-V, Ng), L, rimL, uLightColor);
+      float ndlG = max(dot(Ng, L), 0.0);
+      float fresG = pow(1.0 - max(dot(Ng, V), 0.04), 4.2);
+      stoneCol = (deepGold * (0.28 + 0.85 * ndlG) +
+          f0Gold * (0.36 * ndlG + envG * 1.18 + fresG * 0.42)) * brushLathe * scratchMod;
+      stoneBounce = vec3(0.32, 0.24, 0.06);
     }
 
     if (uCraftDir > 0.0) {

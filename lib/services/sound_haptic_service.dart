@@ -88,6 +88,7 @@ class SoundHapticService {
       case 'oltu':
       case 'sedef':
       case 'gumus':
+      case 'saf_altin':
       default:
         return 'oltu';
     }
@@ -131,10 +132,13 @@ class SoundHapticService {
     if (!soundEnabled) return;
     final take = nextBeadTakeIndex();
     final params = computePlaybackParams(intensity: intensity, baseVolume: 0.86);
+    final isGold = themeId == 'saf_altin';
     await _playAsset(
       'sounds/${soundFolderForTheme(themeId)}/bead_$take.wav',
-      volume: params.volume,
-      playbackRate: params.playbackRate,
+      volume: isGold ? (params.volume * 1.06).clamp(0.40, 1.0) : params.volume,
+      playbackRate: isGold
+          ? (params.playbackRate * 0.88).clamp(0.80, 1.02)
+          : params.playbackRate,
     );
   }
 
@@ -156,10 +160,13 @@ class SoundHapticService {
     }
     if (!soundEnabled) return;
     final params = computePlaybackParams(intensity: intensity, baseVolume: 0.94);
+    final isGold = themeId == 'saf_altin';
     await _playAsset(
       'sounds/${soundFolderForTheme(themeId)}/marker.wav',
-      volume: params.volume,
-      playbackRate: params.playbackRate,
+      volume: isGold ? (params.volume * 1.06).clamp(0.45, 1.0) : params.volume,
+      playbackRate: isGold
+          ? (params.playbackRate * 0.88).clamp(0.80, 1.02)
+          : params.playbackRate,
     );
   }
 
@@ -172,10 +179,13 @@ class SoundHapticService {
     }
     if (!soundEnabled) return;
     final params = computePlaybackParams(intensity: intensity, baseVolume: 0.96);
+    final isGold = themeId == 'saf_altin';
     await _playAsset(
       'sounds/${soundFolderForTheme(themeId)}/imam.wav',
-      volume: params.volume,
-      playbackRate: params.playbackRate,
+      volume: isGold ? (params.volume * 1.06).clamp(0.45, 1.0) : params.volume,
+      playbackRate: isGold
+          ? (params.playbackRate * 0.88).clamp(0.80, 1.02)
+          : params.playbackRate,
     );
   }
 

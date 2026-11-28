@@ -224,7 +224,8 @@ enum BeadCutStyle {
   badem(id: 'badem', labelTr: 'Uzun Badem', labelEn: 'Long Almond'),
   beyzi(id: 'beyzi', labelTr: 'Beyzi', labelEn: 'Ovoid'),
   silindir(id: 'silindir', labelTr: 'Silindir', labelEn: 'Cylinder'),
-  kesme(id: 'kesme', labelTr: 'Kesme', labelEn: 'Faceted Cut');
+  kesme(id: 'kesme', labelTr: 'Kesme', labelEn: 'Faceted Cut'),
+  uzunKesim(id: 'uzun_kesim', labelTr: 'Uzun Kesim', labelEn: 'Long Cylinder');
 
   const BeadCutStyle({
     required this.id,
@@ -786,6 +787,28 @@ class TesbihTheme {
       clearcoatRoughness: 0.04,
       defaultMetal: EngravingMetal.silver925,
       defaultTasselStyle: TasselStyle.engravedMetal,
+    ),
+    TesbihTheme(
+      id: 'saf_altin',
+      nameTr: 'Saf Altın',
+      nameEn: 'Pure Gold',
+      subtitleTr: '24 ayar cilalı masif altın, altın zincir',
+      subtitleEn: '24K polished solid gold, gold chain',
+      cutLabelTr: 'Uzun Kesim',
+      cutLabelEn: 'Long Cylinder',
+      inkPrimary: Color(0xFFFFF4D2),
+      inkSecondary: Color(0xFFCBB168),
+      inkAccent: Color(0xFFD4AF37),
+      swatchGradient: [Color(0xFFF6DF85), Color(0xFF9C7618)],
+      stoneBaseRgb: [212, 175, 55],
+      stoneGrainRgb: [244, 218, 128],
+      patinaBaseRgb: [196, 158, 42],
+      patinaGrainRgb: [232, 200, 104],
+      stoneRoughness: 0.18,
+      clearcoat: 0.0,
+      clearcoatRoughness: 0.18,
+      defaultMetal: EngravingMetal.gold24k,
+      defaultTasselStyle: TasselStyle.goldSystem,
     ),
   ];
 

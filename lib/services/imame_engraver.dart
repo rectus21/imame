@@ -81,8 +81,10 @@ class ImameEngraver {
       case 'malakit':
         return 'yesim';
       case 'gumus':
+      case 'saf_altin':
+        return 'oltu';
       default:
-        return themeId == 'gumus' ? 'oltu' : themeId;
+        return themeId;
     }
   }
 

@@ -184,6 +184,8 @@ class _TasbeehPainter extends CustomPainter {
         return 14.0;
       case 'gumus':
         return 15.0;
+      case 'saf_altin':
+        return 16.0;
       case 'kehribar':
       default:
         return 1.0;
@@ -239,6 +241,8 @@ class _TasbeehPainter extends CustomPainter {
         return const [0.04, 0.32, 0.14];
       case 'gumus':
         return const [0.22, 0.24, 0.28];
+      case 'saf_altin':
+        return const [0.38, 0.28, 0.06];
       case 'pelesenk':
       case 'kuka':
       case 'oltu':

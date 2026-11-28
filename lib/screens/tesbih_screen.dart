@@ -454,7 +454,9 @@ class _TesbihScreenState extends State<TesbihScreen>
   Future<void> _selectTheme(TesbihTheme next) async {
     final prevTheme = _theme;
     var nextEng = _engraving;
-    if (_engraving.metal == prevTheme.defaultMetal) {
+    if (next.id == 'saf_altin') {
+      nextEng = _engraving.copyWith(metal: EngravingMetal.gold24k);
+    } else if (_engraving.metal == prevTheme.defaultMetal) {
       nextEng = _engraving.copyWith(metal: next.defaultMetal);
     }
     setState(() {
@@ -469,6 +471,58 @@ class _TesbihScreenState extends State<TesbihScreen>
     unawaited(_audio.preloadTheme(next.id));
     await _refreshStoneTexture();
     unawaited(_pushWidgetSnapshot());
+  }
+
+  Future<void> _selectAltinSaltanat() async {
+    final goldTheme = TesbihTheme.byId('saf_altin');
+    final nextEng = _engraving.copyWith(metal: EngravingMetal.gold24k);
+    const nextBackdrop = StudioBackdrop.emerald;
+    const nextCut = BeadCutStyle.uzunKesim;
+    const nextTassel = TasselStyle.goldSystem;
+
+    setState(() {
+      _theme = goldTheme;
+      _cutStyle = nextCut;
+      _tasselStyle = nextTassel;
+      _engraving = nextEng;
+      _backdrop = nextBackdrop;
+      _physics.setBeadMode(33);
+      _physics.setMaterialWeight(TesbihPhysics.materialWeightFor(goldTheme.id));
+    });
+
+    final cachedBg = _engraver.cachedBackdropTexture(nextBackdrop);
+    if (cachedBg != null) {
+      _backdropLoadToken++;
+      setState(() => _backdropImage = cachedBg);
+    } else {
+      final token = ++_backdropLoadToken;
+      final bgImg = await _engraver.loadBackdropTexture(nextBackdrop);
+      if (mounted && token == _backdropLoadToken) {
+        setState(() => _backdropImage = bgImg);
+      }
+    }
+
+    await _storage.saveTheme(goldTheme.id);
+    await _storage.saveBeadMode(33);
+    await _storage.saveTassel(nextTassel, _tasselTip);
+    await _storage.saveEngraving(nextEng);
+    await _storage.saveCraftVisuals(
+      atmosphere: _atmosphere,
+      backdrop: nextBackdrop,
+      cordColor: _cordColor,
+      cutStyle: nextCut,
+      beadSize: _beadSize,
+      inlayEnabled: _inlayEnabled,
+    );
+    unawaited(_audio.preloadTheme(goldTheme.id));
+    await _refreshStoneTexture();
+    unawaited(_pushWidgetSnapshot());
+    if (mounted) {
+      _showToast(
+        _language == AppLanguage.tr ? 'Altın Saltanat hazır' : 'Golden Reign ready',
+        icon: Icons.auto_awesome_rounded,
+      );
+    }
   }
 
   Future<void> _selectBeadSize(BeadSizeOption size) async {
@@ -1479,6 +1533,8 @@ class _TesbihScreenState extends State<TesbihScreen>
                                 setState(() => _engraving = next);
                                 unawaited(_storage.saveEngraving(next));
                               },
+                              onSelectAltinSaltanat: () =>
+                                  unawaited(_selectAltinSaltanat()),
                               onTabChanged: _handleStudioRailTabChanged,
                               onClose: _closeStudioRail,
                             ),

@@ -33,6 +33,7 @@ class StudioRail extends StatefulWidget {
     required this.onSelectCraftVisuals,
     this.onSelectBeadSize,
     this.onSelectImameShape,
+    this.onSelectAltinSaltanat,
     required this.onTabChanged,
     required this.onClose,
   });
@@ -62,6 +63,7 @@ class StudioRail extends StatefulWidget {
   ) onSelectCraftVisuals;
   final ValueChanged<BeadSizeOption>? onSelectBeadSize;
   final ValueChanged<ImameShape>? onSelectImameShape;
+  final VoidCallback? onSelectAltinSaltanat;
   final ValueChanged<StudioRailTab> onTabChanged;
   final VoidCallback onClose;
 
@@ -370,6 +372,8 @@ class _StudioRailState extends State<StudioRail> {
           padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
           children: [
             _buildBeadCountToggle(accent),
+            const SizedBox(height: 8),
+            _buildAltinSaltanatCard(lang),
             const SizedBox(height: 10),
             for (final theme in TesbihTheme.all) _buildStoneItem(theme, lang),
           ],
@@ -820,6 +824,89 @@ class _StudioRailState extends State<StudioRail> {
     );
   }
 
+  Widget _buildAltinSaltanatCard(AppLanguage lang) {
+    final active = _theme.id == 'saf_altin' &&
+        _cut == BeadCutStyle.uzunKesim &&
+        _beadMode == 33;
+    const gold = Color(0xFFD4AF37);
+    const goldSoft = Color(0xFFF6DF85);
+    return InkWell(
+      onTap: () {
+        final goldTheme = TesbihTheme.byId('saf_altin');
+        setState(() {
+          _theme = goldTheme;
+          _cut = BeadCutStyle.uzunKesim;
+          _beadMode = 33;
+          _style = TasselStyle.goldSystem;
+          _backdrop = StudioBackdrop.emerald;
+        });
+        widget.onSelectAltinSaltanat?.call();
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: active
+                ? [
+                    gold.withValues(alpha: 0.24),
+                    const Color(0xFF0E3826).withValues(alpha: 0.36),
+                  ]
+                : [
+                    gold.withValues(alpha: 0.12),
+                    const Color(0xFF0E3826).withValues(alpha: 0.18),
+                  ],
+          ),
+          border: Border.all(
+            color: active ? goldSoft : gold.withValues(alpha: 0.45),
+            width: active ? 1.4 : 0.9,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.workspace_premium, size: 14, color: goldSoft),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    lang == AppLanguage.tr ? 'Altın Saltanat' : 'Golden Reign',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Marcellus',
+                      fontSize: 11.0,
+                      letterSpacing: 0.4,
+                      color: Color(0xFFFFF4D2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              lang == AppLanguage.tr
+                  ? 'Saf Altın · Uzun 2.5:1 · 33'
+                  : '24K Gold · Long 2.5:1 · 33',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'CormorantGaramond',
+                fontSize: 11.5,
+                color: goldSoft.withValues(alpha: 0.88),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildCutItem(BeadCutStyle cut, AppLanguage lang, Color accent) {
     final active = cut == _cut;
     final (double w, double h, double radius) = switch (cut) {
@@ -832,6 +919,7 @@ class _StudioRailState extends State<StudioRail> {
       BeadCutStyle.beyzi => (20.0, 24.0, 10.0),
       BeadCutStyle.silindir => (18.0, 26.0, 4.0),
       BeadCutStyle.kesme => (22.0, 22.0, 3.0),
+      BeadCutStyle.uzunKesim => (11.0, 27.5, 2.5),
     };
 
     return Padding(

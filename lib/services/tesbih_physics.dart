@@ -12,6 +12,7 @@ enum BeadShapeKind {
   beyzi,
   silindir,
   kesme,
+  uzunKesim,
 }
 
 enum TesbihEventType {
@@ -195,13 +196,15 @@ class TesbihPhysics {
       case 'malakit':
       case 'gumus':
         return 1.12;
+      case 'saf_altin':
+        return 1.28;
       default:
         return 1.00;
     }
   }
 
   void setMaterialWeight(double weight) {
-    _materialWeight = weight.clamp(0.80, 1.25);
+    _materialWeight = weight.clamp(0.80, 1.35);
   }
 
   int get beadMode => _beadMode;
@@ -423,6 +426,8 @@ class TesbihPhysics {
         return (BeadShapeKind.silindir, 1.08);
       case BeadCutStyle.kesme:
         return (BeadShapeKind.kesme, 0.94);
+      case BeadCutStyle.uzunKesim:
+        return (BeadShapeKind.uzunKesim, 2.5);
       case BeadCutStyle.auto:
         switch (themeId) {
           case 'oltu':
@@ -431,6 +436,8 @@ class TesbihPhysics {
             return (BeadShapeKind.kesme, 0.94);
           case 'gumus':
             return (BeadShapeKind.silindir, 1.08);
+          case 'saf_altin':
+            return (BeadShapeKind.uzunKesim, 2.5);
           case 'kuka':
           case 'pelesenk':
             return (BeadShapeKind.capsule, 1.22);
@@ -470,15 +477,19 @@ class TesbihPhysics {
     final centerY = height * (0.43 - _sheetOffsetFrac * 0.13);
 
     final is99 = _beadMode == 99;
-    final baseRx =
+    final (mainShape, ryRatio) = _resolveShape(themeId, cutStyle);
+    final rawRx =
         (minDim * (is99 ? 0.084 : 0.110) * beadSizeScale.clamp(0.82, 1.18))
             .clamp(25.0, 50.0);
-    final (mainShape, ryRatio) = _resolveShape(themeId, cutStyle);
+    // Keep elongated 2.5:1 Uzun Kesim beads cleanly framed across the cord.
+    final baseRx = mainShape == BeadShapeKind.uzunKesim
+        ? (rawRx * 0.72).clamp(20.0, 36.0)
+        : rawRx;
 
     final baseRy = baseRx * ryRatio;
     const microGap = 3.0;
     final stepPx = 2.0 * baseRy + microGap;
-    final gapHeight = baseRy * 2.55;
+    final gapHeight = math.min(baseRy * 2.55, height * 0.24);
     final gapTopY = centerY - gapHeight * 0.5;
     final gapBotY = centerY + gapHeight * 0.5;
 

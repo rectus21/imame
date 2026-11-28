@@ -82,8 +82,29 @@ void main() {
   vec3 N = vec3(0.0, 0.0, 1.0);
   float nz = 0.0;
   float edgePixels = min(uRadii.x, uRadii.y);
+  bool shapeDone = false;
 
-  if (uShape > 7.5) {
+  if (uShape > 8.5) {
+    shapeDone = true;
+    // 9: Uzun Kesim (20x8mm, 2.5:1) — crisp straight cylindrical sides, flat ends, lightly filleted edges
+    float ay = abs(p.y);
+    float bevelStart = 0.88;
+    float ky = clamp((ay - bevelStart) / (1.0 - bevelStart), 0.0, 1.0);
+    float profile = ay <= bevelStart ? 1.0 : (0.88 + 0.12 * sqrt(max(0.0, 1.0 - ky * ky)));
+    float nx = p.x / max(profile, 0.20);
+    float dEdgeX = (1.0 - abs(nx)) * uRadii.x;
+    float dEdgeY = (1.0 - ay) * uRadii.y;
+    float dMin = min(dEdgeX, dEdgeY);
+    if (dMin < -1.5) {
+      fragColor = vec4(0.0);
+      return;
+    }
+    shapeMask = smoothstep(-1.1 - uBlurZ, 1.1 + uBlurZ, dMin);
+    nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
+    N = normalize(vec3(nx, ay <= bevelStart ? p.y * 0.03 : ky * sign(p.y) * 0.88, nz));
+  }
+  if (!shapeDone && uShape > 7.5) {
+    shapeDone = true;
     // 8: Kesme Kesim — straight slightly crowned waist with crisp 45° chamfered flat ends
     float ay = abs(p.y);
     float chamfer = smoothstep(0.70, 1.0, ay);
@@ -100,7 +121,9 @@ void main() {
     nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
     float bevelSlope = smoothstep(0.68, 0.76, ay) * sign(p.y) * 0.72;
     N = normalize(vec3(nx, 0.08 * p.y + bevelSlope, nz));
-  } else if (uShape > 6.5) {
+  }
+  if (!shapeDone && uShape > 6.5) {
+    shapeDone = true;
     // 7: Silindir Kesim — flat vertical cylinder wall with toroidal filleted end caps
     float ay = abs(p.y);
     float ky = clamp((ay - 0.78) / 0.22, 0.0, 1.0);
@@ -116,7 +139,9 @@ void main() {
     shapeMask = smoothstep(-1.1 - uBlurZ, 1.1 + uBlurZ, dMin);
     nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
     N = normalize(vec3(nx, ay <= 0.78 ? p.y * 0.06 : ky * sign(p.y) * 0.86, nz));
-  } else if (uShape > 5.5) {
+  }
+  if (!shapeDone && uShape > 5.5) {
+    shapeDone = true;
     // 6: Beyzi Kesim — soft asymmetric ovoid egg lathe profile
     float ay = abs(p.y);
     float ovoidScale = 1.0 + 0.07 * p.y * (1.0 - ay);
@@ -135,7 +160,9 @@ void main() {
       (p.y * 0.94 + 0.05) / max(uRadii.y, 1.0),
       nz / max(uRadii.x, 1.0)
     ));
-  } else if (uShape > 4.5) {
+  }
+  if (!shapeDone && uShape > 4.5) {
+    shapeDone = true;
     // 5: Long Almond (Uzun Badem) — slender elongated lathe-turned profile
     float ay = abs(p.y);
     float r2 = p.x * p.x + pow(max(ay, 0.0001), 1.65);
@@ -152,7 +179,9 @@ void main() {
       (1.65 * pow(max(ay, 0.001), 0.65) * sign(p.y)) / max(uRadii.y, 1.0),
       (2.0 * nz) / max(uRadii.x, 1.0)
     ));
-  } else if (uShape > 3.5) {
+  }
+  if (!shapeDone && uShape > 3.5) {
+    shapeDone = true;
     // 4: Capsule (Kapsul) — cylindrical waist with spherical dome end-caps
     float ay = abs(p.y);
     float waist = 0.38;
@@ -177,7 +206,9 @@ void main() {
       nz = sqrt(max(0.0, 1.0 - clamp(r2Cap, 0.0, 1.0)));
       N = normalize(vec3(p.x, cY * sign(p.y) * 0.85, nz));
     }
-  } else if (uShape > 2.5) {
+  }
+  if (!shapeDone && uShape > 2.5) {
+    shapeDone = true;
     float ay = abs(p.y);
     float profile = 1.0 - 0.12 * sin(ay * PI) - 0.18 * pow(ay, 4.0);
     float nx = p.x / max(profile, 0.25);
@@ -192,7 +223,9 @@ void main() {
     nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
     float dProfDy = (-0.12 * PI * cos(ay * PI) - 0.72 * pow(ay, 3.0)) * sign(p.y);
     N = normalize(vec3(nx, p.y * 0.65 - dProfDy * 0.5, nz));
-  } else if (uShape > 1.5) {
+  }
+  if (!shapeDone && uShape > 1.5) {
+    shapeDone = true;
     float ay = abs(p.y);
     float profile = sqrt(max(0.15, 1.0 - 0.24 * p.y * p.y));
     float nx = p.x / profile;
@@ -207,7 +240,8 @@ void main() {
     nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
     float chamfer = smoothstep(0.76, 1.0, ay) * sign(p.y) * 0.55;
     N = normalize(vec3(nx, 0.24 * p.y + chamfer, nz));
-  } else {
+  }
+  if (!shapeDone) {
     float r2 = dot(p, p);
     float r = sqrt(r2);
     float dEdge = (1.0 - r) * edgePixels;
@@ -542,7 +576,8 @@ void main() {
     col = malCol * (0.22 + 0.90 * ndotlInner) * uLightColor + glassHi * 0.90;
     bounceColor = vec3(0.05, 0.34, 0.14);
   }
-  if (!matDone) {
+  if (!matDone && uMaterialId < 15.5) {
+    matDone = true;
     // 15: 925 Gumus (solid sterling silver machined mirror + fine lathe brush)
     float latheGrain = 0.92 + 0.08 * sin(p.y * 140.0 + luma(tex0) * 2.0);
     vec3 f0 = vec3(0.94, 0.96, 0.99);
@@ -552,6 +587,24 @@ void main() {
     col = (darkSilver * (0.34 + 0.90 * ndotlCoat) +
         f0 * (0.44 * ndotlCoat + envS * 1.28 + fresS * 0.48)) * latheGrain;
     bounceColor = vec3(0.26, 0.28, 0.32);
+  }
+  if (!matDone) {
+    // 16: Saf Altin (24K polished solid gold, #D4AF37, metalness 1.0, roughness 0.18, opaque zero-emission)
+    float lathePolish = 0.95 + 0.05 * sin(p.y * 165.0 + luma(tex0) * 2.2);
+    float microScratch = hash21(floor(vec2(u * 210.0, v * 96.0)));
+    float scratchMod = mix(0.93, 1.04, smoothstep(0.76, 0.98, microScratch));
+    vec3 f0Gold = vec3(0.831, 0.686, 0.216);
+    vec3 deepGold = vec3(0.085, 0.058, 0.010);
+    vec3 Ng = normalize(Ncoat + vec3((microScratch - 0.5) * 0.028, 0.0, 0.0));
+    vec3 Rg = reflect(-V, Ng);
+    float ndlG = max(dot(Ng, L), 0.0);
+    vec3 envG = metalEnv(Rg, L, rimL, uLightColor);
+    float fresG = pow(1.0 - max(dot(Ng, V), 0.04), 4.2);
+    float bevelEdgeSpec = smoothstep(0.84, 0.97, abs(p.y)) * (0.18 + 0.45 * ndotlCoat);
+    col = (deepGold * (0.28 + 0.84 * ndlG) +
+        f0Gold * (0.36 * ndlG + envG * 1.18 + fresG * 0.42 + bevelEdgeSpec)) *
+        lathePolish * scratchMod;
+    bounceColor = vec3(0.32, 0.24, 0.06);
   }
 
   // Optional Silver / Gold Cakma equatorial pin inlay (uInlay > 0.5)
@@ -572,7 +625,8 @@ void main() {
   }
 
   // Countersunk drilled string bore recess
-  float holeR = smoothstep(0.16, 0.035, abs(p.x)) * smoothstep(0.83, 0.95, abs(p.y));
+  float boreYStart = (uShape > 8.5) ? 0.92 : 0.83;
+  float holeR = smoothstep(0.16, 0.035, abs(p.x)) * smoothstep(boreYStart, 0.985, abs(p.y));
   col *= (1.0 - 0.86 * holeR);
 
   // Neighbor contact crease AO + warm mutual color bounce
