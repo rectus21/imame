@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -5,12 +6,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tesbih_3d/l10n/app_strings.dart';
 import 'package:tesbih_3d/models/engraving_config.dart';
 import 'package:tesbih_3d/models/tesbih_theme.dart';
 import 'package:tesbih_3d/models/tesbihat_guide.dart';
 import 'package:tesbih_3d/services/home_widget_service.dart';
 import 'package:tesbih_3d/services/imame_engraver.dart';
+import 'package:tesbih_3d/services/serial_task_queue.dart';
 import 'package:tesbih_3d/services/sound_haptic_service.dart';
 import 'package:tesbih_3d/services/storage_service.dart';
 import 'package:tesbih_3d/services/tesbih_physics.dart';
@@ -1135,6 +1138,61 @@ void main() {
       expect(args['beadCount'], 7);
       expect(args['todayCount'], 7);
       expect(delta, 5);
+    });
+
+    test('SerialTaskQueue preserves write order and recovers after a failure',
+        () async {
+      final queue = SerialTaskQueue();
+      final firstGate = Completer<void>();
+      final events = <String>[];
+
+      final first = queue.add(() async {
+        events.add('first:start');
+        await firstGate.future;
+        events.add('first:end');
+      });
+      final second = queue.add(() async {
+        events.add('second');
+      });
+
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['first:start']);
+
+      firstGate.complete();
+      await Future.wait([first, second]);
+      expect(events, ['first:start', 'first:end', 'second']);
+
+      final failure = queue.add(() async {
+        events.add('failure');
+        throw StateError('simulated write failure');
+      });
+      await expectLater(failure, throwsStateError);
+
+      await queue.add(() async {
+        events.add('after-failure');
+      });
+      await queue.drain();
+      expect(events.last, 'after-failure');
+    });
+
+    test('StorageService persists a complete counter snapshot together',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = StorageService();
+      final today = StorageService.dateKey(DateTime.now());
+
+      await storage.saveCounterSnapshot(
+        beadCount: 12,
+        roundCount: 3,
+        lifetimeCount: 111,
+        dailyCounts: {today: 74},
+      );
+
+      final saved = await storage.load();
+      expect(saved.beadCount, 12);
+      expect(saved.roundCount, 3);
+      expect(saved.lifetimeCount, 111);
+      expect(saved.dailyCounts[today], 74);
     });
 
     test('Android native home widget files and Manifest receiver exist cleanly', () {

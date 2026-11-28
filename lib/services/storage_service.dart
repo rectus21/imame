@@ -310,6 +310,25 @@ class StorageService {
     );
   }
 
+  /// Persists one immutable counter snapshot using a single preferences
+  /// instance. Callers should serialize invocations when rapid updates are
+  /// possible so an older snapshot can never finish after a newer one.
+  Future<void> saveCounterSnapshot({
+    required int beadCount,
+    required int roundCount,
+    required int lifetimeCount,
+    required Map<String, int> dailyCounts,
+  }) async {
+    final encodedDaily = json.encode(
+      pruneDailyCounts(Map<String, int>.from(dailyCounts)),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kBeadCount, beadCount);
+    await prefs.setInt(_kRoundCount, roundCount);
+    await prefs.setInt(_kLifetimeCount, lifetimeCount);
+    await prefs.setString(_kDailyCounts, encodedDaily);
+  }
+
   Future<void> saveBeadMode(int mode) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_kBeadMode, mode);
