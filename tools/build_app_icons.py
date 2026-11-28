@@ -237,11 +237,25 @@ def main() -> None:
         img.save(out_path, "PNG", optimize=True)
         print("WROTE:", out_path, sz, "RGBA")
 
-    # 4. Android OLED splash medallion (RGBA)
+    # 4. Android & iOS OLED splash medallions (RGBA)
     launch_path = res_dir / "mipmap-xxxhdpi" / "launch_image.png"
     launch_path.parent.mkdir(parents=True, exist_ok=True)
     splash_384.save(launch_path, "PNG", optimize=True)
     print("WROTE:", launch_path, splash_384.size, "RGBA")
+
+    ios_launch_dir = (
+        ROOT / "ios" / "Runner" / "Assets.xcassets" / "LaunchImage.imageset"
+    )
+    for fname, sz in (
+        ("LaunchImage.png", 128),
+        ("LaunchImage@2x.png", 256),
+        ("LaunchImage@3x.png", 384),
+    ):
+        out_path = ios_launch_dir / fname
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        img = splash_384 if sz == 384 else splash_384.resize((sz, sz), Image.Resampling.LANCZOS)
+        img.save(out_path, "PNG", optimize=True)
+        print("WROTE:", out_path, sz, "RGBA")
 
     # 5. Web / PWA icons (RGB)
     web_dir = ROOT / "web"

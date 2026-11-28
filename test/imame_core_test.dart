@@ -1158,5 +1158,52 @@ void main() {
       expect(manifest, contains('android.appwidget.action.APPWIDGET_UPDATE'));
       expect(manifest, contains('@xml/imame_widget_info'));
     });
+
+    test('iOS AppIcon, OLED LaunchScreen, Info.plist, PrivacyInfo, and CI workflow are ready', () {
+      const iosIcons = [
+        'Icon-App-20x20@1x.png',
+        'Icon-App-20x20@2x.png',
+        'Icon-App-20x20@3x.png',
+        'Icon-App-29x29@1x.png',
+        'Icon-App-29x29@2x.png',
+        'Icon-App-29x29@3x.png',
+        'Icon-App-40x40@1x.png',
+        'Icon-App-40x40@2x.png',
+        'Icon-App-40x40@3x.png',
+        'Icon-App-60x60@2x.png',
+        'Icon-App-60x60@3x.png',
+        'Icon-App-76x76@1x.png',
+        'Icon-App-76x76@2x.png',
+        'Icon-App-83.5x83.5@2x.png',
+        'Icon-App-1024x1024@1x.png',
+      ];
+      for (final icon in iosIcons) {
+        final f = File('ios/Runner/Assets.xcassets/AppIcon.appiconset/$icon');
+        expect(f.existsSync(), isTrue, reason: 'Missing iOS icon: $icon');
+        expect(f.lengthSync(), greaterThan(500), reason: 'Empty iOS icon: $icon');
+      }
+      for (final launch in const [
+        'LaunchImage.png',
+        'LaunchImage@2x.png',
+        'LaunchImage@3x.png',
+      ]) {
+        final f = File('ios/Runner/Assets.xcassets/LaunchImage.imageset/$launch');
+        expect(f.existsSync(), isTrue, reason: 'Missing iOS launch image: $launch');
+        expect(f.lengthSync(), greaterThan(500), reason: 'Empty iOS launch image: $launch');
+      }
+
+      final plist = File('ios/Runner/Info.plist').readAsStringSync();
+      expect(plist, contains('<string>İmame</string>'));
+      expect(plist, contains('ITSAppUsesNonExemptEncryption'));
+      expect(plist, contains('NSMotionUsageDescription'));
+      expect(plist, contains('UIStatusBarStyleLightContent'));
+      expect(plist, isNot(contains('<key>UISupportedInterfaceOrientations</key>\n\t<array>\n\t\t<string>UIInterfaceOrientationPortrait</string>\n\t\t<string>UIInterfaceOrientationLandscapeLeft</string>')));
+
+      final storyboard = File('ios/Runner/Base.lproj/LaunchScreen.storyboard').readAsStringSync();
+      expect(storyboard, contains('red="0" green="0" blue="0"'));
+
+      expect(File('ios/Runner/PrivacyInfo.xcprivacy').existsSync(), isTrue);
+      expect(File('.github/workflows/ios-build.yml').existsSync(), isTrue);
+    });
   });
 }

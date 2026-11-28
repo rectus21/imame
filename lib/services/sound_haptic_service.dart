@@ -15,6 +15,7 @@ class SoundHapticService {
   final List<AudioPlayer> _pool = [];
   AudioPlayer? _slidePlayer;
   int _poolIdx = 0;
+  bool _audioContextConfigured = false;
 
   final List<int> _takeBag = [];
   int? _lastTake;
@@ -162,6 +163,28 @@ class SoundHapticService {
     );
   }
 
+  Future<void> _ensureAudioContext() async {
+    if (_audioContextConfigured || kIsWeb) return;
+    _audioContextConfigured = true;
+    try {
+      await AudioPlayer.global.setAudioContext(
+        AudioContext(
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.ambient,
+            options: const {AVAudioSessionOptions.mixWithOthers},
+          ),
+          android: const AudioContextAndroid(
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.assistanceSonification,
+            audioFocus: AndroidAudioFocus.none,
+          ),
+        ),
+      );
+    } catch (_) {
+      // Ignore in unit tests or unsupported desktop targets.
+    }
+  }
+
   Future<void> _playAsset(
     String assetRelativePath, {
     double volume = 0.8,
@@ -169,6 +192,7 @@ class SoundHapticService {
     AudioPlayer? targetPlayer,
   }) async {
     try {
+      await _ensureAudioContext();
       if (targetPlayer == null && _pool.isEmpty) {
         _pool.addAll(
           List.generate(6, (_) => AudioPlayer()..setReleaseMode(ReleaseMode.stop)),
