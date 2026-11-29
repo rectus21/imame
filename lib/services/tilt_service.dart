@@ -13,10 +13,20 @@ class TiltService {
   double _targetY = 0.0;
   double _tiltX = 0.0;
   double _tiltY = 0.0;
+  double _paintedTiltX = double.infinity;
+  double _paintedTiltY = double.infinity;
 
   double get tiltX => _enabled ? _tiltX : 0.0;
   double get tiltY => _enabled ? _tiltY : 0.0;
   bool get enabled => _enabled;
+  bool get needsRepaint =>
+      (tiltX - _paintedTiltX).abs() > 0.002 ||
+      (tiltY - _paintedTiltY).abs() > 0.002;
+
+  void markPainted() {
+    _paintedTiltX = tiltX;
+    _paintedTiltY = tiltY;
+  }
 
   void setEnabled(bool value) {
     _enabled = value;
@@ -63,6 +73,8 @@ class TiltService {
     if (_enabled) {
       _tiltX += (_targetX - _tiltX) * lerp;
       _tiltY += (_targetY - _tiltY) * lerp;
+      if ((_targetX - _tiltX).abs() < 0.0005) _tiltX = _targetX;
+      if ((_targetY - _tiltY).abs() < 0.0005) _tiltY = _targetY;
     } else if (k > 0) {
       _tiltX = 0.0;
       _tiltY = 0.0;

@@ -6,10 +6,11 @@ import 'package:flutter/material.dart';
 import '../models/engraving_config.dart';
 import '../models/tesbih_theme.dart';
 import '../services/tesbih_physics.dart';
+import '../services/tilt_service.dart';
 
 /// Pre-compiled bundle of the 4 analytic GLSL fragment shaders.
 class TasbeehShaders {
-  const TasbeehShaders({
+  TasbeehShaders({
     required this.cordProgram,
     required this.beadProgram,
     required this.imameProgram,
@@ -20,6 +21,40 @@ class TasbeehShaders {
   final ui.FragmentProgram beadProgram;
   final ui.FragmentProgram imameProgram;
   final ui.FragmentProgram tasselProgram;
+
+  _ShaderPaint? _cord;
+  _ShaderPaint? _imame;
+  _ShaderPaint? _tassel;
+  final List<_ShaderPaint> _beads = [];
+  bool _disposed = false;
+
+  _ShaderPaint get _cordLayer =>
+      _cord ??= _ShaderPaint(cordProgram.fragmentShader());
+
+  _ShaderPaint _beadLayerAt(int index) {
+    while (_beads.length <= index) {
+      _beads.add(_ShaderPaint(beadProgram.fragmentShader()));
+    }
+    return _beads[index];
+  }
+
+  _ShaderPaint get _imameLayer =>
+      _imame ??= _ShaderPaint(imameProgram.fragmentShader());
+
+  _ShaderPaint get _tasselLayer =>
+      _tassel ??= _ShaderPaint(tasselProgram.fragmentShader());
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _cord?.dispose();
+    _imame?.dispose();
+    _tassel?.dispose();
+    for (final bead in _beads) {
+      bead.dispose();
+    }
+    _beads.clear();
+  }
 
   static Future<TasbeehShaders> load() async {
     final programs = await Future.wait([
@@ -35,6 +70,15 @@ class TasbeehShaders {
       tasselProgram: programs[3],
     );
   }
+}
+
+class _ShaderPaint {
+  _ShaderPaint(this.shader) : paint = Paint()..shader = shader;
+
+  final ui.FragmentShader shader;
+  final Paint paint;
+
+  void dispose() => shader.dispose();
 }
 
 class TasbeehCanvas extends StatelessWidget {
@@ -53,8 +97,7 @@ class TasbeehCanvas extends StatelessWidget {
     required this.cutStyle,
     this.beadSize = BeadSizeOption.medium,
     required this.inlayEnabled,
-    required this.tiltX,
-    required this.tiltY,
+    required this.tilt,
     required this.patinaLevel,
     required this.stoneImage,
     required this.glyphMaskImage,
@@ -74,8 +117,7 @@ class TasbeehCanvas extends StatelessWidget {
   final BeadCutStyle cutStyle;
   final BeadSizeOption beadSize;
   final bool inlayEnabled;
-  final double tiltX;
-  final double tiltY;
+  final TiltService tilt;
   final double patinaLevel;
   final ui.Image stoneImage;
   final ui.Image glyphMaskImage;
@@ -98,8 +140,7 @@ class TasbeehCanvas extends StatelessWidget {
         cutStyle: cutStyle,
         beadSize: beadSize,
         inlayEnabled: inlayEnabled,
-        tiltX: tiltX,
-        tiltY: tiltY,
+        tilt: tilt,
         patinaLevel: patinaLevel,
         stoneImage: stoneImage,
         glyphMaskImage: glyphMaskImage,
@@ -125,8 +166,7 @@ class _TasbeehPainter extends CustomPainter {
     required this.cutStyle,
     required this.beadSize,
     required this.inlayEnabled,
-    required this.tiltX,
-    required this.tiltY,
+    required this.tilt,
     required this.patinaLevel,
     required this.stoneImage,
     required this.glyphMaskImage,
@@ -145,8 +185,7 @@ class _TasbeehPainter extends CustomPainter {
   final BeadCutStyle cutStyle;
   final BeadSizeOption beadSize;
   final bool inlayEnabled;
-  final double tiltX;
-  final double tiltY;
+  final TiltService tilt;
   final double patinaLevel;
   final ui.Image stoneImage;
   final ui.Image glyphMaskImage;
@@ -270,8 +309,8 @@ class _TasbeehPainter extends CustomPainter {
     final matId = _materialId;
     final metalType = engraving.metal.index.toDouble();
 
-    final lx = -0.54 + tiltX * 0.65;
-    final ly = -0.58 + tiltY * 0.45;
+    final lx = -0.54 + tilt.tiltX * 0.65;
+    final ly = -0.58 + tilt.tiltY * 0.45;
     const lz = 0.61;
     final lLen = math.sqrt(lx * lx + ly * ly + lz * lz);
     final lDir = [lx / lLen, ly / lLen, lz / lLen];
@@ -279,7 +318,8 @@ class _TasbeehPainter extends CustomPainter {
     final bgTint = atmosphere.bgTint;
 
     // 1. Background studio pool + braided chiaroscuro cord + cast shadows & caustics
-    final cordShader = shaders.cordProgram.fragmentShader();
+    final cordLayer = shaders._cordLayer;
+    final cordShader = cordLayer.shader;
     final cordCol = _cordRgb;
     final imameItem = frame.imame;
     final hideBelowY =
@@ -334,12 +374,14 @@ class _TasbeehPainter extends CustomPainter {
       ..setImageSampler(0, backdropImage ?? stoneImage);
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..shader = cordShader,
+      cordLayer.paint,
     );
 
     // 2. Analytic ray-traced stone beads & durak spacers
-    for (final b in frame.beads) {
-      final beadShader = shaders.beadProgram.fragmentShader();
+    for (var beadIndex = 0; beadIndex < frame.beads.length; beadIndex++) {
+      final b = frame.beads[beadIndex];
+      final beadLayer = shaders._beadLayerAt(beadIndex);
+      final beadShader = beadLayer.shader;
       beadShader
         ..setFloat(0, size.width)
         ..setFloat(1, size.height)
@@ -377,14 +419,15 @@ class _TasbeehPainter extends CustomPainter {
           width: b.rx * 2.0 + 12.0,
           height: b.ry * 2.0 + 12.0,
         ),
-        Paint()..shader = beadShader,
+        beadLayer.paint,
       );
     }
 
     // 3. Articulated swinging tassel
     final tassel = frame.tassel;
     if (tassel != null) {
-      final tasselShader = shaders.tasselProgram.fragmentShader();
+      final tasselLayer = shaders._tasselLayer;
+      final tasselShader = tasselLayer.shader;
       tasselShader
         ..setFloat(0, size.width)
         ..setFloat(1, size.height)
@@ -409,14 +452,15 @@ class _TasbeehPainter extends CustomPainter {
           tassel.scale * 1.30,
           tassel.scale * 1.54,
         ),
-        Paint()..shader = tasselShader,
+        tasselLayer.paint,
       );
     }
 
     // 4. Sculpted Ottoman Imame with gold/silver milgrain collars & engraving
     final imame = frame.imame;
     if (imame != null) {
-      final imameShader = shaders.imameProgram.fragmentShader();
+      final imameLayer = shaders._imameLayer;
+      final imameShader = imameLayer.shader;
       imameShader
         ..setFloat(0, size.width)
         ..setFloat(1, size.height)
@@ -452,13 +496,15 @@ class _TasbeehPainter extends CustomPainter {
           width: imame.halfW * 2.25 + 16.0,
           height: imame.halfH * 2.08 + 16.0,
         ),
-        Paint()..shader = imameShader,
+        imameLayer.paint,
       );
     }
   }
 
   @override
   bool shouldRepaint(covariant _TasbeehPainter oldDelegate) =>
+      oldDelegate.shaders != shaders ||
+      oldDelegate.physics != physics ||
       oldDelegate.theme.id != theme.id ||
       oldDelegate.engraving != engraving ||
       oldDelegate.tasselStyle != tasselStyle ||
@@ -467,9 +513,9 @@ class _TasbeehPainter extends CustomPainter {
       oldDelegate.backdrop != backdrop ||
       oldDelegate.cordColor != cordColor ||
       oldDelegate.cutStyle != cutStyle ||
+      oldDelegate.beadSize != beadSize ||
       oldDelegate.inlayEnabled != inlayEnabled ||
-      oldDelegate.tiltX != tiltX ||
-      oldDelegate.tiltY != tiltY ||
+      oldDelegate.tilt != tilt ||
       oldDelegate.patinaLevel != patinaLevel ||
       oldDelegate.stoneImage != stoneImage ||
       oldDelegate.glyphMaskImage != glyphMaskImage ||
