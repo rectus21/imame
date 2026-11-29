@@ -17,7 +17,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -79,7 +79,7 @@ jobs:
             --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
 
       - name: Upload Signed IPA Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Imame-ios-signed-ipa
           path: build/ios/ipa/*.ipa
