@@ -199,6 +199,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       ]);
 
       if (!mounted) {
+        (results[0] as TasbeehShaders).dispose();
         (results[2] as ui.Image).dispose();
         return;
       }
@@ -242,14 +243,21 @@ class _TesbihScreenState extends State<TesbihScreen>
   }
 
   void _onTick(Duration elapsed) {
-    if (_pocketMode) return;
+    if (_pocketMode) {
+      _lastTick = elapsed;
+      return;
+    }
     final dt = _lastTick == Duration.zero
         ? 0.016
         : (elapsed - _lastTick).inMicroseconds / 1e6;
     _lastTick = elapsed;
     _tilt.tick(dt);
     _physics.tick(dt, gravityBiasX: _tilt.tiltX);
-    _paintTick.value++;
+    if (_tilt.needsRepaint || _physics.needsRepaint) {
+      _tilt.markPainted();
+      _physics.markPainted();
+      _paintTick.value++;
+    }
   }
 
   @override
@@ -263,6 +271,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     _zenIdleTimer?.cancel();
     _zenWakeTimer?.cancel();
     _ticker?.dispose();
+    _shaders?.dispose();
     _paintTick.dispose();
     _focusNode.dispose();
     _glyphMaskImage?.dispose();
@@ -1076,9 +1085,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                         children: [
                           if (ready && !_pocketMode)
                   Positioned.fill(
-                    child: ValueListenableBuilder<int>(
-                      valueListenable: _paintTick,
-                      builder: (_, _, _) => TasbeehCanvas(
+                    child: TasbeehCanvas(
                         shaders: _shaders!,
                         physics: _physics,
                         repaint: _paintTick,
@@ -1092,15 +1099,13 @@ class _TesbihScreenState extends State<TesbihScreen>
                         cutStyle: _cutStyle,
                         beadSize: _beadSize,
                         inlayEnabled: _inlayEnabled,
-                        tiltX: _tilt.tiltX,
-                        tiltY: _tilt.tiltY,
+                        tilt: _tilt,
                         patinaLevel:
                             _physics.patinaProgress(enabled: _patinaEnabled),
                         stoneImage: _stoneImage!,
                         glyphMaskImage: _glyphMaskImage!,
                         backdropImage: _backdropImage,
                       ),
-                    ),
                   ),
 
                 // Soft frameless edge scrims so editorial typography stays legible over artful backdrops

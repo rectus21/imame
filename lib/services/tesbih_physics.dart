@@ -184,6 +184,17 @@ class TesbihPhysics {
   double _studioRailWidthPx = 0.0;
   double _materialWeight = 1.0;
 
+  double _paintedDragProgress = double.infinity;
+  double _paintedSnapProgress = double.infinity;
+  double _paintedCamShift = double.infinity;
+  double _paintedFlightDist = double.infinity;
+  double _paintedCordWorldSlots = double.infinity;
+  double _paintedSpinPhi = double.infinity;
+  double _paintedTasselAngle = double.infinity;
+  double _paintedImameSpotlight = double.infinity;
+  double _paintedSheetOffsetFrac = double.infinity;
+  double _paintedStudioRailFrac = double.infinity;
+
   static double materialWeightFor(String themeId) {
     switch (themeId) {
       case 'kehribar':
@@ -216,6 +227,34 @@ class TesbihPhysics {
   double get tasselAngle => _tasselAngle;
   double get imameSpotlight => _imameSpotlight;
   double get studioRailFrac => _studioRailFrac;
+
+  /// Whether physics has moved far enough from the last rendered frame to be
+  /// visible. The deliberately small tassel threshold filters the sub-pixel
+  /// ambient breeze while preserving interaction and tilt motion.
+  bool get needsRepaint =>
+      (_dragProgress - _paintedDragProgress).abs() > 0.001 ||
+      (_snapProgress - _paintedSnapProgress).abs() > 0.001 ||
+      (_camShift - _paintedCamShift).abs() > 0.001 ||
+      (_flightDist - _paintedFlightDist).abs() > 0.001 ||
+      (_cordWorldSlots - _paintedCordWorldSlots).abs() > 0.001 ||
+      (_spinPhi - _paintedSpinPhi).abs() > 0.001 ||
+      (_tasselAngle - _paintedTasselAngle).abs() > 0.005 ||
+      (_imameSpotlight - _paintedImameSpotlight).abs() > 0.001 ||
+      (_sheetOffsetFrac - _paintedSheetOffsetFrac).abs() > 0.001 ||
+      (_studioRailFrac - _paintedStudioRailFrac).abs() > 0.001;
+
+  void markPainted() {
+    _paintedDragProgress = _dragProgress;
+    _paintedSnapProgress = _snapProgress;
+    _paintedCamShift = _camShift;
+    _paintedFlightDist = _flightDist;
+    _paintedCordWorldSlots = _cordWorldSlots;
+    _paintedSpinPhi = _spinPhi;
+    _paintedTasselAngle = _tasselAngle;
+    _paintedImameSpotlight = _imameSpotlight;
+    _paintedSheetOffsetFrac = _sheetOffsetFrac;
+    _paintedStudioRailFrac = _studioRailFrac;
+  }
 
   bool get nextIsMarker {
     final m1 = _beadMode ~/ 3;
@@ -403,6 +442,12 @@ class TesbihPhysics {
     _imameSpotlight += (_targetSpotlight - _imameSpotlight) * blend;
     _sheetOffsetFrac += (_targetSheetOffsetFrac - _sheetOffsetFrac) * blend;
     _studioRailFrac += (_targetStudioRailFrac - _studioRailFrac) * blend;
+    if ((_imameSpotlight - _targetSpotlight).abs() < 0.0005) {
+      _imameSpotlight = _targetSpotlight;
+    }
+    if ((_sheetOffsetFrac - _targetSheetOffsetFrac).abs() < 0.0005) {
+      _sheetOffsetFrac = _targetSheetOffsetFrac;
+    }
     if ((_studioRailFrac - _targetStudioRailFrac).abs() < 0.0005) {
       _studioRailFrac = _targetStudioRailFrac;
     }

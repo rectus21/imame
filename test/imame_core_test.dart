@@ -18,6 +18,7 @@ import 'package:tesbih_3d/services/serial_task_queue.dart';
 import 'package:tesbih_3d/services/sound_haptic_service.dart';
 import 'package:tesbih_3d/services/storage_service.dart';
 import 'package:tesbih_3d/services/tesbih_physics.dart';
+import 'package:tesbih_3d/services/tilt_service.dart';
 import 'package:tesbih_3d/widgets/imame_toast.dart';
 import 'package:tesbih_3d/widgets/nefes_ring.dart';
 import 'package:tesbih_3d/widgets/pocket_mode_overlay.dart';
@@ -200,6 +201,56 @@ void main() {
         p.tick(0.016, gravityBiasX: 0.25);
       }
       expect(p.tasselAngle, greaterThan(0.05));
+    });
+
+    test('render dirtiness accumulates from the last painted physics frame', () {
+      final p = TesbihPhysics(beadMode: 33);
+      p.markPainted();
+      expect(p.needsRepaint, isFalse);
+
+      p.setDragProgress(0.20);
+      expect(p.needsRepaint, isTrue);
+      p.markPainted();
+      expect(p.needsRepaint, isFalse);
+
+      p.releaseDrag(pointerVelocityY: 0);
+      for (var i = 0; i < 20 && !p.needsRepaint; i++) {
+        p.tick(0.016);
+      }
+      expect(p.needsRepaint, isTrue);
+    });
+
+    test('sub-pixel idle breeze does not request continuous repaints', () {
+      final p = TesbihPhysics(beadMode: 33);
+      p.markPainted();
+      var repaintCount = 0;
+      for (var i = 0; i < 600; i++) {
+        p.tick(0.016);
+        if (p.needsRepaint) {
+          repaintCount++;
+          p.markPainted();
+        }
+      }
+      expect(repaintCount, lessThan(10));
+    });
+
+    test('tilt dirtiness ignores noise but reports visible accumulated motion', () {
+      final tilt = TiltService();
+      tilt.markPainted();
+      tilt.setPointerNormalized(0.001, 0.001);
+      for (var i = 0; i < 30; i++) {
+        tilt.tick(0.016);
+      }
+      expect(tilt.needsRepaint, isFalse);
+
+      tilt.setPointerNormalized(0.8, -0.6);
+      for (var i = 0; i < 10; i++) {
+        tilt.tick(0.016);
+      }
+      expect(tilt.needsRepaint, isTrue);
+      tilt.markPainted();
+      expect(tilt.needsRepaint, isFalse);
+      tilt.dispose();
     });
 
     test('patina level grows only when enabled', () {
