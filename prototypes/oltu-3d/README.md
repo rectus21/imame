@@ -25,3 +25,8 @@ iridescence and tiger eye uses anisotropy. The theme is encoded in the URL
 fragment. These are interactive material studies, not exact copies of the
 AI-generated reference images. No new cuts or Flutter integration in this step.
 Run `node materials.test.js` to check all theme factories and their contracts.
+
+Realism refinement: 512px color maps, independent linear bump/roughness maps,
+cellular turquoise veins, restrained thin-film nacre, material-specific clearcoat,
+fine machining marks, interior fracture membranes, and balanced studio exposure.
+Geometry is unchanged. Visual quality and frame rate on iPhone require review.
