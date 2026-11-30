@@ -14,3 +14,14 @@ rate claim until device measurement.
 Run `node geometry.test.js` for finite geometry and bore checks. Serve this
 directory with a static HTTP server to open index.html. The private deployed
 preview is under /oltu-3d/ on the existing material preview Site.
+
+## Material collection
+16 themes share the approved barrel mesh; jade is excluded. The selector and
+previous/next controls switch the physical material and dispose its textures
+and interior geometry. Resin/quartz use transmission, absorption and sparse
+opaque interior inclusions; metals use metalness 1 with no transmission;
+wood/stone have distinct deterministic procedural maps. Nacre uses thin-film
+iridescence and tiger eye uses anisotropy. The theme is encoded in the URL
+fragment. These are interactive material studies, not exact copies of the
+AI-generated reference images. No new cuts or Flutter integration in this step.
+Run `node materials.test.js` to check all theme factories and their contracts.
