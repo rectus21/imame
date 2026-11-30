@@ -51,7 +51,7 @@ class NefesRing extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xA607090D),
+                  color: const Color(0x5207090D),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.14),
                     width: 0.8,
@@ -76,9 +76,9 @@ class NefesRing extends StatelessWidget {
                       children: [
                         RollingCounter(
                           value: count,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'CormorantGaramond',
-                            fontSize: 34,
+                            fontSize: size * 0.40,
                             fontWeight: FontWeight.w500,
                             height: 0.92,
                             color: _brightIvory,
@@ -87,9 +87,9 @@ class NefesRing extends StatelessWidget {
                         const SizedBox(height: 1),
                         Text(
                           '/ $beadMode',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'Marcellus',
-                            fontSize: 10.5,
+                            fontSize: size * 0.124,
                             letterSpacing: 1.1,
                             color: _crispSubInk,
                           ),

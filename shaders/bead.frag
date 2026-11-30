@@ -38,39 +38,46 @@ vec3 acesFilm(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+// Broad studio panels describe curvature without clipping the stone into white.
+float studioPanel(vec3 R, vec3 direction, vec2 halfSize, float feather) {
+  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), direction));
+  vec3 up = normalize(cross(direction, right));
+  vec2 q = abs(vec2(dot(R, right), dot(R, up))) - halfSize;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  return (1.0 - smoothstep(-feather, feather, d)) *
+      smoothstep(0.50, 0.88, dot(R, direction));
+}
+
 vec3 studioSoftbox(vec3 Ncoat, vec3 V, vec3 L, vec3 rimL, vec3 lCol, float gloss) {
   vec3 R = reflect(-V, Ncoat);
-  vec3 boxUp = normalize(vec3(0.24, 0.91, -0.33));
-  vec3 boxRight = normalize(cross(boxUp, L));
-  vec2 proj = vec2(dot(R, boxRight), dot(R, boxUp));
-  float facing = max(dot(R, L), 0.0);
-
-  vec2 q = abs(proj) / vec2(0.16, 0.36) - vec2(0.45);
-  float stripDist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-  float softbox = exp(-max(stripDist, 0.0) * max(stripDist, 0.0) * mix(3.2, 6.2, gloss)) *
-      smoothstep(0.38, 0.85, facing);
-
-  vec3 H = normalize(L + V);
-  float ndoth = max(dot(Ncoat, H), 0.0);
   float ndotv = max(dot(Ncoat, V), 0.03);
-  float hotCore = pow(ndoth, mix(140.0, 290.0, gloss)) * 1.45;
-  float silkAura = pow(ndoth, 28.0) * 0.18;
-
-  float rimFres = pow(1.0 - ndotv, 4.9) * smoothstep(0.05, 0.86, dot(Ncoat, rimL));
-  float wrapEdge = pow(1.0 - ndotv, 4.2) * 0.11;
-
-  return lCol * (softbox * 1.18 + hotCore + silkAura) +
-      mix(vec3(0.76, 0.86, 0.98), lCol, 0.25) * (rimFres * 0.74) +
-      vec3(0.28, 0.30, 0.32) * wrapEdge;
+  float panel = studioPanel(R, L, vec2(0.16, 0.43), mix(0.15, 0.045, gloss));
+  float fill = studioPanel(R, normalize(vec3(0.72, -0.08, 0.69)),
+      vec2(0.07, 0.53), 0.06);
+  float fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, 5.0);
+  float hotCore = pow(max(dot(Ncoat, normalize(L + V)), 0.0), 180.0) * 0.20;
+  float rim = pow(1.0 - ndotv, 4.2) * smoothstep(0.08, 0.85, dot(Ncoat, rimL));
+  return lCol * (panel * 1.12 + hotCore) +
+      vec3(0.78, 0.84, 0.92) * (fill * 0.34 + rim * 0.32 + fresnel * 0.055);
 }
 
 vec3 metalEnv(vec3 R, vec3 L, vec3 rimL, vec3 lCol) {
-  float k1 = pow(max(dot(R, L), 0.0), 16.0) * 0.80 +
-      pow(max(dot(R, L), 0.0), 95.0) * 1.75;
-  float k2 = pow(max(dot(R, rimL), 0.0), 14.0) * 0.72;
-  float band = smoothstep(0.18, 0.55, abs(R.y + 0.12)) * 0.18;
-  float sky = smoothstep(-0.25, 0.80, -R.y) * 0.16;
-  return lCol * k1 + vec3(0.78, 0.86, 0.98) * k2 + vec3(band + sky);
+  // Large reflected cards and dark gaps make opaque metal distinct from glass.
+  float key = studioPanel(R, L, vec2(0.20, 0.66), 0.055);
+  float fill = studioPanel(R, normalize(vec3(0.79, -0.08, 0.61)),
+      vec2(0.10, 0.72), 0.035);
+  float ceiling = smoothstep(0.02, 0.85, -R.y) * 0.20;
+  float rim = pow(max(dot(R, rimL), 0.0), 24.0) * 0.24;
+  return vec3(0.065 + ceiling) + lCol * key * 1.60 +
+      vec3(0.86, 0.90, 0.98) * (fill * 1.10 + rim);
+}
+
+float materialNoise(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(cell), hash21(cell + vec2(1.0, 0.0)), f.x),
+      mix(hash21(cell + vec2(0.0, 1.0)), hash21(cell + vec2(1.0)), f.x), f.y);
 }
 
 void main() {
@@ -120,7 +127,15 @@ void main() {
     shapeMask = smoothstep(-1.1 - uBlurZ, 1.1 + uBlurZ, dMin);
     nz = sqrt(max(0.0, 1.0 - clamp(nx * nx, 0.0, 1.0)));
     float bevelSlope = smoothstep(0.68, 0.76, ay) * sign(p.y) * 0.72;
-    N = normalize(vec3(nx, 0.08 * p.y + bevelSlope, nz));
+    // Octagonal front planes, with a narrow softened junction between facets.
+    float angle = atan(nx, max(nz, 0.001));
+    float stepAngle = PI / 4.0;
+    float sector = angle / stepAngle;
+    float nearest = floor(sector + 0.5);
+    float local = sector - nearest;
+    float bevelBlend = smoothstep(0.43, 0.50, abs(local));
+    float facetAngle = (nearest + sign(local) * bevelBlend * 0.5) * stepAngle;
+    N = normalize(vec3(sin(facetAngle), 0.025 * p.y + bevelSlope, cos(facetAngle)));
   }
   if (!shapeDone && uShape > 6.5) {
     shapeDone = true;
@@ -271,7 +286,8 @@ void main() {
   float ndotv = max(dot(Ncoat, V), 0.03);
   float ndotlCoat = max(dot(Ncoat, L), 0.0);
 
-  float seed = fract(sin(uSpin * 12.9898) * 43758.5453);
+  // Continuous variation avoids material flicker while a bead rotates.
+  float seed = 0.5 + 0.5 * sin(uSpin * 0.37);
   float warmthShift = (seed - 0.5) * 0.08;
 
   float rawPhi = atan(p.x, max(nz, 0.05)) + uSpin;
@@ -313,11 +329,22 @@ void main() {
   }
   if (!matDone && uMaterialId < 0.5) {
     matDone = true;
-    // 0: Erzurum Oltu Tasi
-    vec3 oltuBody = mix(vec3(0.014, 0.016, 0.020), tex0 * 0.11, 0.38);
-    vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.94);
-    col = oltuBody * (0.28 + 1.05 * pow(ndotlCoat, 1.35) * uLightColor) + glassHi * 0.94;
-    bounceColor = vec3(0.14, 0.16, 0.20);
+    // 0: Erzurum Oltu Tasi — deep jet body, restrained warm veins and
+    // a broad hand-polished reflection.  Keep the body readable on OLED
+    // without lifting it into a generic grey/obsidian material.
+    float texLum = luma(tex0);
+    float vein = smoothstep(0.34, 0.72, texLum) *
+        (0.58 + 0.42 * smoothstep(0.18, 0.82, tex0.r - tex0.b + 0.5));
+    float edgeWarmth = pow(1.0 - ndotv, 2.35);
+    vec3 jetBody = mix(vec3(0.006, 0.007, 0.009), uBaseCol * 0.34, 0.42);
+    vec3 warmVein = mix(vec3(0.022, 0.014, 0.008), vec3(0.090, 0.050, 0.018), vein) *
+        vein * (0.18 + edgeWarmth * 0.54);
+    vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.91);
+    float bodyLight = 0.26 + 0.88 * pow(ndotlCoat, 1.45);
+    col = jetBody * bodyLight * uLightColor + warmVein + glassHi * 0.82;
+    col += mix(vec3(0.10, 0.12, 0.15), vec3(0.13, 0.085, 0.035), vein) *
+        edgeWarmth * 0.26;
+    bounceColor = vec3(0.075, 0.080, 0.090);
   }
   if (!matDone && (uMaterialId < 1.5 || (uMaterialId >= 2.5 && uMaterialId < 3.5) || (uMaterialId >= 12.5 && uMaterialId < 13.5))) {
     matDone = true;
@@ -425,7 +452,8 @@ void main() {
   if (!matDone && uMaterialId < 5.5) {
     matDone = true;
     // 5: Osmanli Kuka Agaci (organic palm-nut wood grain + vascular pores, deep patina gloss)
-    float grainStreak = smoothstep(0.20, 0.85, luma(texture(uTex, vec2(fract(u * 1.4), v * 0.6)).rgb));
+    float grainFlow = materialNoise(vec2(u * 7.0, v * 2.3));
+    float grainStreak = materialNoise(vec2(u * 86.0 + grainFlow * 5.0, v * 6.0));
     float poreSeed = hash21(floor(vec2(u * 160.0, v * 48.0)));
     float pores = smoothstep(0.92, 0.99, poreSeed) * 0.55;
     vec3 freshWood = mix(vec3(0.32, 0.14, 0.04), vec3(0.56, 0.28, 0.09), grainStreak);
@@ -503,9 +531,10 @@ void main() {
     // 10: Osmanli Sedef (luminous nacre + pastel thin-film iridescence)
     float swirl = smoothstep(0.18, 0.86, luma(tex0));
     vec3 pearlBase = mix(vec3(0.68, 0.65, 0.59), vec3(0.84, 0.81, 0.75), swirl);
-    float iridPhase = ndotv * 1.45 + swirl * 0.45;
+    float nacreLayers = materialNoise(vec2(u * 10.0, v * 18.0));
+    float iridPhase = ndotv * 1.10 + nacreLayers * 0.38 + swirl * 0.12;
     vec3 irid = 0.5 + 0.5 * cos(6.28318 * (iridPhase + vec3(0.0, 0.33, 0.67)));
-    float iridStrength = pow(1.0 - ndotv, 1.35) * 0.22;
+    float iridStrength = (0.07 + pow(1.0 - ndotv, 1.35) * 0.19) * (0.65 + 0.35 * nacreLayers);
     vec3 nacre = pearlBase * (0.30 + 0.62 * ndotlInner) * uLightColor +
         irid * iridStrength * uLightColor;
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.86);
@@ -548,7 +577,9 @@ void main() {
   if (!matDone && uMaterialId < 12.5) {
     matDone = true;
     // 12: Pelesenk Agaci (crimson-auburn rosewood grain + satin wax patina)
-    float grainStreak = 0.5 + 0.5 * sin(u * 24.0 + sin(v * 9.0) * 1.8 + luma(tex0) * 2.5);
+    float grainFlow = materialNoise(vec2(u * 9.0, v * 2.0));
+    float grainStreak = materialNoise(vec2(u * 115.0 + grainFlow * 8.0, v * 5.0));
+    grainStreak = mix(grainStreak, materialNoise(vec2(u * 42.0, v * 2.0)), 0.35);
     float poreSeed = hash21(floor(vec2(u * 150.0, v * 52.0)));
     float pores = smoothstep(0.93, 0.99, poreSeed) * 0.48;
     vec3 freshRose = mix(vec3(0.24, 0.055, 0.032), vec3(0.52, 0.14, 0.075), grainStreak);
@@ -579,7 +610,7 @@ void main() {
   if (!matDone && uMaterialId < 15.5) {
     matDone = true;
     // 15: 925 Gumus (solid sterling silver machined mirror + fine lathe brush)
-    float latheGrain = 0.92 + 0.08 * sin(p.y * 140.0 + luma(tex0) * 2.0);
+    float latheGrain = 0.985 + 0.015 * sin(p.y * 140.0 + luma(tex0) * 2.0);
     vec3 f0 = vec3(0.94, 0.96, 0.99);
     vec3 darkSilver = vec3(0.09, 0.105, 0.135);
     vec3 envS = metalEnv(Rcoat, L, rimL, uLightColor);
@@ -590,10 +621,10 @@ void main() {
   }
   if (!matDone) {
     // 16: Saf Altin (24K polished solid gold, #D4AF37, metalness 1.0, roughness 0.18, opaque zero-emission)
-    float lathePolish = 0.95 + 0.05 * sin(p.y * 165.0 + luma(tex0) * 2.2);
+    float lathePolish = 0.99 + 0.01 * sin(p.y * 165.0 + luma(tex0) * 2.2);
     float microScratch = hash21(floor(vec2(u * 210.0, v * 96.0)));
     float scratchMod = mix(0.93, 1.04, smoothstep(0.76, 0.98, microScratch));
-    vec3 f0Gold = vec3(0.831, 0.686, 0.216);
+    vec3 f0Gold = vec3(1.00, 0.76, 0.30);
     vec3 deepGold = vec3(0.085, 0.058, 0.010);
     vec3 Ng = normalize(Ncoat + vec3((microScratch - 0.5) * 0.028, 0.0, 0.0));
     vec3 Rg = reflect(-V, Ng);

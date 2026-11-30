@@ -272,10 +272,19 @@ void main() {
     bool matDone = false;
     if (uMaterialId < 0.5) {
       matDone = true;
-      vec3 oltuBody = mix(vec3(0.014, 0.016, 0.020), stoneTex * 0.11, 0.38);
-      vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.94);
-      stoneCol = oltuBody * (0.28 + 1.05 * pow(ndotlCoat, 1.35) * uLightColor) + glassHi * 0.94;
-      stoneBounce = vec3(0.10, 0.12, 0.16);
+      float texLum = luma(stoneTex);
+      float vein = smoothstep(0.34, 0.72, texLum) *
+          (0.58 + 0.42 * smoothstep(0.18, 0.82, stoneTex.r - stoneTex.b + 0.5));
+      float edgeWarmth = pow(1.0 - ndotv, 2.35);
+      vec3 jetBody = mix(vec3(0.006, 0.007, 0.009), uBaseCol * 0.34, 0.42);
+      vec3 warmVein = mix(vec3(0.022, 0.014, 0.008), vec3(0.090, 0.050, 0.018), vein) *
+          vein * (0.18 + edgeWarmth * 0.54);
+      vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.91);
+      float bodyLight = 0.26 + 0.88 * pow(ndotlCoat, 1.45);
+      stoneCol = jetBody * bodyLight * uLightColor + warmVein + glassHi * 0.82;
+      stoneCol += mix(vec3(0.10, 0.12, 0.15), vec3(0.13, 0.085, 0.035), vein) *
+          edgeWarmth * 0.26;
+      stoneBounce = vec3(0.070, 0.075, 0.085);
     }
     if (!matDone && (uMaterialId < 1.5 || (uMaterialId >= 2.5 && uMaterialId < 3.5) || (uMaterialId >= 12.5 && uMaterialId < 13.5))) {
       matDone = true;

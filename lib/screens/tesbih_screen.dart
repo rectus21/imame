@@ -984,18 +984,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     });
   }
 
-  void _toggleSound() {
-    _revealZenChrome();
-    setState(() => _audio.soundEnabled = !_audio.soundEnabled);
-    unawaited(_storage.savePreferences(
-      soundEnabled: _audio.soundEnabled,
-      hapticsEnabled: _audio.hapticsEnabled,
-      tapToCountEnabled: _tapToCount,
-      patinaEnabled: _patinaEnabled,
-      language: _language,
-    ));
-  }
-
   void _handleResetTap() {
     _revealZenChrome();
     if (_physics.count == 0 && _physics.round == 0) return;
@@ -1038,7 +1026,11 @@ class _TesbihScreenState extends State<TesbihScreen>
     final chromeOpacity = _zenHidden ? 0.0 : 1.0;
     final topHudOpacity = (_zenHidden || _studioRailOpen) ? 0.0 : 1.0;
     final dockHidden = _zenHidden || _studioRailOpen;
-    final softAccent = ImameSheetTheme.softAccent(t);
+    final softAccent = Color.lerp(
+      ImameSheetTheme.softAccent(t),
+      const Color(0xFFD8BF91),
+      0.58,
+    )!;
     final brightHeaderAccent =
         Color.lerp(softAccent, const Color(0xFFFFF2D6), 0.42)!;
     final showIdleHint =
@@ -1108,7 +1100,8 @@ class _TesbihScreenState extends State<TesbihScreen>
                       ),
                   ),
 
-                // Soft frameless edge scrims so editorial typography stays legible over artful backdrops
+                // Keep only the top scrim for editorial text legibility. Bottom
+                // controls float on their own translucent surfaces.
                 Positioned(
                   top: 0,
                   left: 0,
@@ -1129,27 +1122,6 @@ class _TesbihScreenState extends State<TesbihScreen>
                     ),
                   ),
                 ),
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  height: 128,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [
-                            Color(0x94050608),
-                            Color(0x00050608),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
@@ -1330,11 +1302,18 @@ class _TesbihScreenState extends State<TesbihScreen>
                                             ),
                                             const SizedBox(width: 8),
                                             _WhisperOrbButton(
-                                              icon: Icons.tune_rounded,
+                                              icon: _resetArmed
+                                                  ? Icons.check_rounded
+                                                  : Icons.refresh_rounded,
                                               size: 34,
-                                              tooltip: s.settingsTitle,
+                                              tooltip: _resetArmed
+                                                  ? s.resetConfirm
+                                                  : s.reset,
+                                              active: _resetArmed,
+                                              enabled: _physics.count > 0 ||
+                                                  _physics.round > 0,
                                               accentColor: softAccent,
-                                              onTap: _openSettings,
+                                              onTap: _handleResetTap,
                                             ),
                                           ],
                                         ),
@@ -1401,6 +1380,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                                 round: _physics.round,
                                 roundUnit: s.roundUnit,
                                 accentColor: softAccent,
+                                size: 96,
                                 customProgressText: _dhikr.isCustom
                                     ? '($totalSessionCount/${_dhikr.targetPerRound})'
                                     : null,
@@ -1448,19 +1428,9 @@ class _TesbihScreenState extends State<TesbihScreen>
                                   ),
                                 ),
                                 Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    _WhisperOrbButton(
-                                      icon: _audio.soundEnabled
-                                          ? Icons.volume_up_outlined
-                                          : Icons.volume_off_outlined,
-                                      size: 42,
-                                      tooltip: _audio.soundEnabled
-                                          ? s.soundOn
-                                          : s.soundOff,
-                                      accentColor: softAccent,
-                                      onTap: _toggleSound,
-                                    ),
-                                    const Spacer(),
                                     _WhisperCapsuleButton(
                                       label: s.studioButton,
                                       icon: Icons.blur_circular_rounded,
@@ -1477,20 +1447,12 @@ class _TesbihScreenState extends State<TesbihScreen>
                                       tinted: true,
                                       onTap: _openEngravingSheet,
                                     ),
-                                    const Spacer(),
                                     _WhisperOrbButton(
-                                      icon: _resetArmed
-                                          ? Icons.check_rounded
-                                          : Icons.refresh_rounded,
+                                      icon: Icons.tune_rounded,
                                       size: 42,
-                                      tooltip: _resetArmed
-                                          ? s.resetConfirm
-                                          : s.reset,
-                                      active: _resetArmed,
-                                      enabled: _physics.count > 0 ||
-                                          _physics.round > 0,
+                                      tooltip: s.settingsTitle,
                                       accentColor: softAccent,
-                                      onTap: _handleResetTap,
+                                      onTap: _openSettings,
                                     ),
                                   ],
                                 ),
