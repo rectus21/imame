@@ -47,7 +47,10 @@ jobs:
       - name: Run unit & widget tests
         run: flutter test
 
-      - name: Build Android release APK
+      - name: Build Android release APK (debug-signed, CI check only)
+        env:
+          # CI check only; real signed builds use android-release.yml.
+          ALLOW_DEBUG_SIGNING: 'true'
         run: flutter build apk --release
 
       - name: Upload APK artifact
