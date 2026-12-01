@@ -277,7 +277,8 @@ void main() {
   float seed = uBeadSeed;
   float warmthShift = (seed - 0.5) * 0.08;
 
-  float rawPhi = atan(p.x, max(nz, 0.05)) + uSpin;
+  // Same sign as imame.frag glyph (relPhi = phi - uSpin): drag right turns the surface right.
+  float rawPhi = atan(p.x, max(nz, 0.05)) - uSpin;
   float s1 = fract(seed * 7.31);
   float s2 = fract(seed * 13.17);
   float s3 = fract(seed * 23.91);
