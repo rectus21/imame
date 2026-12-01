@@ -687,6 +687,20 @@ void main() {
       );
       expect(EngravingMetal.values.length, 2);
       expect(TasselStyle.values.contains(TasselStyle.engravedMetal), isTrue);
+      // Saved ids stay stable; new styles/tips are appended after them.
+      expect(TasselStyle.values.map((e) => e.id), [
+        'silver_kazaz',
+        'gold_system',
+        'silk',
+        'engraved_metal',
+        'sirma',
+        'ipek_kamci',
+        'boncuklu',
+      ]);
+      expect(TasselTip.values.map((e) => e.id),
+          ['drop', 'crescent_star', 'tulip', 'inci']);
+      expect(TasselStyle.fromId('ipek_kamci'), TasselStyle.ipekKamci);
+      expect(TasselTip.fromId('inci').label(AppLanguage.tr), 'İnci Uç');
 
       expect(TesbihatStage.forRound(0).title(AppLanguage.tr), 'Sübhanallah');
       expect(TesbihatStage.forRound(1).title(AppLanguage.tr), 'Elhamdülillah');

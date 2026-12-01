@@ -372,6 +372,24 @@ enum TasselStyle {
     labelTr: 'İşlemeli Metal',
     labelEn: 'Engraved Metal',
     swatchColor: Color(0xFFC9B48B),
+  ),
+  sirma(
+    id: 'sirma',
+    labelTr: 'Sırma Püskül',
+    labelEn: 'Gold Thread',
+    swatchColor: Color(0xFFD9A93C),
+  ),
+  ipekKamci(
+    id: 'ipek_kamci',
+    labelTr: 'İpek Kamçı',
+    labelEn: 'Silk Whip',
+    swatchColor: Color(0xFF8E2E36),
+  ),
+  boncuklu(
+    id: 'boncuklu',
+    labelTr: 'Boncuklu Püskül',
+    labelEn: 'Beaded Tassel',
+    swatchColor: Color(0xFF3F6E8C),
   );
 
   const TasselStyle({
@@ -395,7 +413,8 @@ enum TasselStyle {
 enum TasselTip {
   drop(id: 'drop', labelTr: 'Klasik Damla', labelEn: 'Classic Drop'),
   crescentStar(id: 'crescent_star', labelTr: 'Ay-Yıldız', labelEn: 'Crescent & Star'),
-  tulip(id: 'tulip', labelTr: 'Osmanlı Lalesi', labelEn: 'Ottoman Tulip');
+  tulip(id: 'tulip', labelTr: 'Osmanlı Lalesi', labelEn: 'Ottoman Tulip'),
+  inci(id: 'inci', labelTr: 'İnci Uç', labelEn: 'Pearl Tip');
 
   const TasselTip({
     required this.id,

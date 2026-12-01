@@ -91,11 +91,13 @@ class TasselRenderItem {
     required this.angle,
     required this.scale,
     required this.focusAlpha,
+    this.angleVel = 0.0,
   });
 
   final double pivotX;
   final double pivotY;
   final double angle;
+  final double angleVel;
   final double scale;
   final double focusAlpha;
 }
@@ -662,11 +664,12 @@ class TesbihPhysics {
         spin: _spinPhi,
         focusAlpha: 1.0,
       );
-      final tasselScale = imameHalfH * 0.92;
+      final tasselScale = imameHalfH * 0.92 * 1.15;
       tasselItem = TasselRenderItem(
         pivotX: cordX,
         pivotY: imameCy + imameHalfH - 2.0,
         angle: _tasselAngle,
+        angleVel: _tasselAngleVel,
         scale: tasselScale,
         focusAlpha: 1.0,
       );
