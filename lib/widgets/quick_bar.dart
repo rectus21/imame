@@ -34,10 +34,10 @@ class ImameQuickBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = strings;
-    return GestureDetector(
+    // A plain opaque Listener swallows hit tests without joining the gesture
+    // arena, so it can never compete with the items' own tap recognisers.
+    return Listener(
       behavior: HitTestBehavior.opaque,
-      onTap: () {},
-      onPanStart: (_) {},
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
         child: BackdropFilter(

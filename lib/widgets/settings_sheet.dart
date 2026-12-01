@@ -624,24 +624,6 @@ class _SettingsSheetState extends State<SettingsSheet> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 activeThumbColor: accent,
-                title: Text(s.soundTitle,
-                    style: const TextStyle(color: ImameSheetTheme.ivoryInk)),
-                subtitle: Text(
-                  s.soundDesc,
-                  style: const TextStyle(
-                    color: ImameSheetTheme.mutedInk,
-                    fontSize: 12,
-                  ),
-                ),
-                value: _sound,
-                onChanged: (v) {
-                  setState(() => _sound = v);
-                  _emit();
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                activeThumbColor: accent,
                 title: Text(s.hapticsTitle,
                     style: const TextStyle(color: ImameSheetTheme.ivoryInk)),
                 subtitle: Text(

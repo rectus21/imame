@@ -981,7 +981,6 @@ class _TesbihScreenState extends State<TesbihScreen>
         volumeKeyCountEnabled: _volumeKeyCountEnabled,
         lifetimeCount: _physics.lifetimeCount,
         dailyCounts: _dailyCounts,
-        onEnterPocketMode: _enterPocketMode,
         onExportBackup: _storage.exportBackupJson,
         onImportBackup: (raw) async {
           try {
@@ -1105,6 +1104,10 @@ class _TesbihScreenState extends State<TesbihScreen>
     final headerTitle = isFatima
         ? '${fatimaStage.title(_language).toUpperCase()}  ·  ${fatimaStage.stageNumber}/3'
         : _dhikr.title(_language).toUpperCase();
+    final headerName = isFatima
+        ? fatimaStage.title(_language).toUpperCase()
+        : _dhikr.title(_language).toUpperCase();
+    final headerBadge = isFatima ? '${fatimaStage.stageNumber}/3' : null;
     final chromeOpacity = _zenHidden ? 0.0 : 1.0;
     final topHudOpacity = _zenHidden ? 0.0 : 1.0;
     final dockHidden = _zenHidden;
@@ -1343,28 +1346,10 @@ class _TesbihScreenState extends State<TesbihScreen>
                                                         MainAxisSize.min,
                                                     children: [
                                                       Flexible(
-                                                        child: Text(
-                                                          headerTitle,
-                                                          maxLines: 2,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            fontFamily:
-                                                                'Marcellus',
-                                                            fontSize: 12.0,
-                                                            letterSpacing: 1.3,
-                                                            color:
-                                                                brightHeaderAccent,
-                                                            shadows: const [
-                                                              Shadow(
-                                                                color: Color(
-                                                                    0xCC000000),
-                                                                blurRadius: 10,
-                                                                offset: Offset(
-                                                                    0, 1),
-                                                              ),
-                                                            ],
-                                                          ),
+                                                        child: _FitTitle(
+                                                          text: headerName,
+                                                          color:
+                                                              brightHeaderAccent,
                                                         ),
                                                       ),
                                                       const SizedBox(width: 4),
@@ -1375,6 +1360,39 @@ class _TesbihScreenState extends State<TesbihScreen>
                                                         color:
                                                             brightHeaderAccent,
                                                       ),
+                                                      if (headerBadge != null) ...[
+                                                        const SizedBox(width: 6),
+                                                        Container(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal: 6,
+                                                                  vertical: 1),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(8),
+                                                            border: Border.all(
+                                                              color: brightHeaderAccent
+                                                                  .withValues(
+                                                                      alpha:
+                                                                          0.5),
+                                                              width: 0.7,
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            headerBadge,
+                                                            style: TextStyle(
+                                                              fontFamily:
+                                                                  'Marcellus',
+                                                              fontSize: 9.5,
+                                                              color:
+                                                                  brightHeaderAccent,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ],
                                                   ),
                                                 ],
@@ -1617,6 +1635,53 @@ class _WhisperOrbButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Single-line dhikr title that shrinks (down to 80%) before it ellipsizes.
+class _FitTitle extends StatelessWidget {
+  const _FitTitle({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const baseSize = 12.0;
+        const baseSpacing = 1.3;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: const TextStyle(
+              fontFamily: 'Marcellus',
+              fontSize: baseSize,
+              letterSpacing: baseSpacing,
+            ),
+          ),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final avail = constraints.maxWidth.isFinite ? constraints.maxWidth : tp.width;
+        final scale = tp.width <= avail ? 1.0 : (avail / tp.width).clamp(0.8, 1.0);
+        return Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: 'Marcellus',
+            fontSize: baseSize * scale,
+            letterSpacing: baseSpacing * scale,
+            color: color,
+            shadows: const [
+              Shadow(color: Color(0xCC000000), blurRadius: 10, offset: Offset(0, 1)),
+            ],
+          ),
+        );
+      },
     );
   }
 }
