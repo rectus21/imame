@@ -305,6 +305,10 @@ class AppStrings {
   String get backupErrorMsg => isTr
       ? 'Geçersiz JSON yedeği. Mevcut veriler korundu.'
       : 'Invalid JSON backup. Current data kept safe.';
+  String get backupCopyErrorMsg => isTr
+      ? 'Yedek panoya kopyalanamadı. Tekrar deneyin.'
+      : 'Could not copy the backup to the clipboard. Try again.';
+
   // Toast micro-feedback
   String roundCompletedToast(int round, {String? nextStageTitle}) => isTr
       ? (nextStageTitle != null

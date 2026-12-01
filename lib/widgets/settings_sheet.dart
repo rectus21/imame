@@ -110,11 +110,11 @@ class _SettingsSheetState extends State<SettingsSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _backupStatus = s.backupErrorMsg;
+        _backupStatus = s.backupCopyErrorMsg;
         _backupIsError = true;
         _busyBackup = false;
       });
-      widget.onBackupFeedback?.call(s.backupErrorMsg, isError: true);
+      widget.onBackupFeedback?.call(s.backupCopyErrorMsg, isError: true);
     }
   }
 
