@@ -694,24 +694,35 @@ void main() {
       expect(TesbihatStage.forRound(3).stageNumber, 1);
     });
 
-    test('StudioBackdrop exposes all 10 studio surfaces with unique shader indices', () {
+    test('StudioBackdrop exposes all 17 studio surfaces with unique shader indices', () {
       expect(
         StudioBackdrop.values.map((b) => b.id),
         [
           'velvet',
           'oled',
+          'altin_duman',
+          'kandil_bokeh',
+          'ahsap_kemer',
           'walnut',
           'marble',
+          'arduvaz',
           'cini',
           'emerald',
           'lacivert_mermer',
           'bordo_kadife',
           'turkuaz_cini',
           'fecir_gokyuzu',
+          'istanbul_gece',
+          'deri',
+          'bakir_tepsi',
         ],
       );
       final indices = StudioBackdrop.values.map((b) => b.shaderIndex).toSet();
-      expect(indices, {0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0});
+      expect(indices.length, 17);
+      expect(indices, {
+        0.0, 1.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, //
+        14.0, 15.0, 16.0, 17.0, 18.0,
+      });
       expect(StudioBackdrop.fromId('marble'), StudioBackdrop.marble);
       expect(StudioBackdrop.fromId('cini'), StudioBackdrop.cini);
       expect(StudioBackdrop.fromId('emerald'), StudioBackdrop.emerald);
@@ -961,6 +972,15 @@ void main() {
         'assets/textures/bg_bordo_kadife.jpg',
         'assets/textures/bg_turkuaz_cini.jpg',
         'assets/textures/bg_fecir.jpg',
+        'assets/textures/bg_ceviz.jpg',
+        'assets/textures/bg_mermer.jpg',
+        'assets/textures/bg_altin_duman.jpg',
+        'assets/textures/bg_kandil_bokeh.jpg',
+        'assets/textures/bg_ahsap_kemer.jpg',
+        'assets/textures/bg_arduvaz.jpg',
+        'assets/textures/bg_istanbul_gece.jpg',
+        'assets/textures/bg_deri.jpg',
+        'assets/textures/bg_bakir_tepsi.jpg',
       ]) {
         final f = File(asset);
         expect(f.existsSync(), isTrue, reason: 'Missing backdrop $asset');
@@ -993,8 +1013,18 @@ void main() {
       );
       expect(ImameEngraver.backdropAssetPath(StudioBackdrop.velvet), isNull);
       expect(ImameEngraver.backdropAssetPath(StudioBackdrop.oled), isNull);
-      expect(ImameEngraver.backdropAssetPath(StudioBackdrop.walnut), isNull);
-      expect(ImameEngraver.backdropAssetPath(StudioBackdrop.marble), isNull);
+      expect(
+        ImameEngraver.backdropAssetPath(StudioBackdrop.walnut),
+        'assets/textures/bg_ceviz.jpg',
+      );
+      expect(
+        ImameEngraver.backdropAssetPath(StudioBackdrop.marble),
+        'assets/textures/bg_mermer.jpg',
+      );
+      for (final b in StudioBackdrop.values) {
+        if (b == StudioBackdrop.velvet || b == StudioBackdrop.oled) continue;
+        expect(ImameEngraver.backdropAssetPath(b), isNotNull, reason: b.id);
+      }
     });
 
     test('Android/PWA icons and 7-step TesbihatGuideStep model exist cleanly', () {

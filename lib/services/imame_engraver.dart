@@ -57,10 +57,26 @@ class ImameEngraver {
         return 'assets/textures/bg_turkuaz_cini.jpg';
       case StudioBackdrop.fajrSky:
         return 'assets/textures/bg_fecir.jpg';
+      case StudioBackdrop.walnut:
+        return 'assets/textures/bg_ceviz.jpg';
+      case StudioBackdrop.marble:
+        return 'assets/textures/bg_mermer.jpg';
+      case StudioBackdrop.goldenSmoke:
+        return 'assets/textures/bg_altin_duman.jpg';
+      case StudioBackdrop.lanternGlow:
+        return 'assets/textures/bg_kandil_bokeh.jpg';
+      case StudioBackdrop.woodenArch:
+        return 'assets/textures/bg_ahsap_kemer.jpg';
+      case StudioBackdrop.slate:
+        return 'assets/textures/bg_arduvaz.jpg';
+      case StudioBackdrop.istanbulNight:
+        return 'assets/textures/bg_istanbul_gece.jpg';
+      case StudioBackdrop.cognacLeather:
+        return 'assets/textures/bg_deri.jpg';
+      case StudioBackdrop.copperTray:
+        return 'assets/textures/bg_bakir_tepsi.jpg';
       case StudioBackdrop.velvet:
       case StudioBackdrop.oled:
-      case StudioBackdrop.walnut:
-      case StudioBackdrop.marble:
         return null;
     }
   }
