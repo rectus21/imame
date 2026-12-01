@@ -664,7 +664,7 @@ class TesbihPhysics {
         spin: _spinPhi,
         focusAlpha: 1.0,
       );
-      final tasselScale = imameHalfH * 0.92 * 1.15;
+      final tasselScale = imameHalfH * 0.92;
       tasselItem = TasselRenderItem(
         pivotX: cordX,
         pivotY: imameCy + imameHalfH - 2.0,

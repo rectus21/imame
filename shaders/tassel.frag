@@ -104,8 +104,8 @@ vec3 silkShade(vec3 N, vec3 T, vec3 base, float sh) {
   vec3 tint = base * 1.6;
   float fres = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.2);
   return base * (0.20 + 1.00 * diff) * uLightColor +
-      uLightColor * s1 * 0.32 * lit +
-      tint * s2 * 0.13 * lit +
+      uLightColor * s1 * 0.18 * lit +
+      tint * s2 * 0.08 * lit +
       base * fres * 0.22;
 }
 
@@ -117,12 +117,12 @@ void over(inout vec3 c, inout float a, vec3 src, float sa) {
 // ---------------------------------------------------------------- body
 float skirtHW(float y) {
   if (gWhip > 0.5) {
-    float kk = clamp((y - 0.28) / 0.74, 0.0, 1.0);
-    return mix(0.052, 0.088, smoothstep(0.0, 0.32, kk)) *
+    float kk = clamp((y - 0.28) / 0.66, 0.0, 1.0);
+    return mix(0.046, 0.066, smoothstep(0.0, 0.32, kk)) *
         (1.0 - smoothstep(0.30, 1.0, kk)) + 0.010;
   }
   float k = clamp((y - 0.28) / 0.61, 0.0, 1.0);
-  float w = mix(0.096, 0.170, pow(k, 0.72));
+  float w = mix(0.086, 0.128, pow(k, 0.72));
   if (gSirma > 0.5) w *= 0.92;
   return w * (1.0 - 0.07 * smoothstep(0.75, 1.0, k));
 }
@@ -133,15 +133,13 @@ float fiberX(vec4 r, float lf, float y) {
   float lock = floor((xr * 0.5 + 0.5) * 6.0);
   xr = clamp(xr + (h11(lock + 17.0) - 0.5) * 0.5, -1.0, 1.0);
   float x = xr * skirtHW(y) * (0.90 + 0.05 * lf);
-  x += (r.z - 0.5) * 0.075 * pow(k, 1.4) * (1.0 - gWhip * 0.7);
-  x += sin(y * (9.0 + 10.0 * r.y) + r.w * 6.2832) * 0.011 * (0.25 + k) * (1.0 - gMetal * 0.6);
+  x += (r.z - 0.5) * 0.022 * pow(k, 1.4) * (1.0 - gWhip * 0.7);
+  x += sin(y * (9.0 + 10.0 * r.y) + r.w * 6.2832) * 0.003 * (0.25 + k) * (1.0 - gMetal * 0.6);
   float h = clamp((y - 0.28) / 0.62, 0.0, 1.0);
   float h2 = h * h;
   float soft = 1.0 - gMetal * 0.45;
-  x -= gTheta * (0.20 + 0.24 * r.y) * (y - 0.28) * h * soft;
-  x -= gOmega * (0.030 + 0.034 * r.w) * h2 * soft;
-  x += sin(gTime * 8.0 + r.z * 6.2832 + y * 6.0) * 0.011 * h2 *
-      clamp(abs(gOmega) * 0.8, 0.0, 1.0) * soft;
+  x -= gTheta * (0.10 + 0.10 * r.y) * (y - 0.28) * h * soft;
+  x -= gOmega * (0.015 + 0.015 * r.w) * h2 * soft;
   return x;
 }
 
@@ -172,7 +170,7 @@ float tulipBase(vec2 q, float id) {
 
 // Hanging tulip: calyx on top, petals open downward.
 float tulipPart(vec2 q, float id) {
-  return tulipBase(vec2(q.x, -q.y), id);
+  return tulipBase(vec2(q.x, -q.y) * 1.4, id) / 1.4;
 }
 
 float dropHW(float y) {
@@ -191,7 +189,7 @@ float dropSdf(vec2 q) {
 }
 
 float crescentStarSdf(vec2 q) {
-  vec2 cp = vec2(q.x, q.y - 1.13);
+  vec2 cp = vec2(q.x, q.y - 1.06);
   float outerC = length(cp) - 0.145;
   float innerC = length(cp - vec2(0.048, 0.0)) - 0.110;
   float crescent = max(outerC, -innerC);
@@ -202,19 +200,19 @@ float crescentStarSdf(vec2 q) {
 float finSdf(vec2 q, float tip) {
   vec2 cq = vec2(q.x / 0.050, (q.y - 0.895) / 0.030);
   float collar = (length(cq) - 1.0) * 0.030;
-  float stem = max(abs(q.x) - 0.013, max(0.88 - q.y, q.y - 1.06));
+  float stem = max(abs(q.x) - 0.013, max(0.88 - q.y, q.y - 0.96));
   float s = min(collar, stem);
   if (tip < 0.5) {
     s = min(s, dropSdf(q));
   } else if (tip < 1.5) {
     s = min(s, crescentStarSdf(q));
   } else if (tip < 2.5) {
-    vec2 t = q - vec2(0.0, 0.99);
+    vec2 t = q - vec2(0.0, 0.93);
     s = min(s, min(min(tulipPart(t, 0.0), tulipPart(t, 1.0)),
         min(tulipPart(t, 2.0), tulipPart(t, 3.0))));
   } else {
-    float ball = length(q - vec2(0.0, 1.14)) - 0.118;
-    float cap = max(abs(q.x) - 0.036, abs(q.y - 1.012) - 0.022);
+    float ball = length(q - vec2(0.0, 1.0)) - 0.095;
+    float cap = max(abs(q.x) - 0.036, abs(q.y - 0.915) - 0.016);
     s = min(s, min(ball, cap));
   }
   return s;
@@ -246,7 +244,7 @@ void main() {
   gOmega = uAngVel;
   gTime = uTime;
 
-  float tipShift = gWhip > 0.5 ? 0.14 : 0.0;
+  float tipShift = gWhip > 0.5 ? 0.06 : 0.0;
   float aa = gPx * 0.8;
 
   vec3 L = normalize(uLightDir);
@@ -300,8 +298,8 @@ void main() {
         if (gWhip > 0.5) wBase *= 0.85;
 
         float endY;
-        if (gWhip > 0.5) endY = 1.03 + (r2.x - 0.55) * 0.20;
-        else endY = 0.915 + (r2.x - 0.5) * 0.15 - r2.z * 0.03;
+        if (gWhip > 0.5) endY = 0.96 + (r2.x - 0.55) * 0.12;
+        else endY = 0.915 + (r2.x - 0.5) * 0.07 - r2.z * 0.015;
         if (y > endY + 0.01) continue;
 
         float x = fiberX(r, lf, y);
@@ -362,9 +360,9 @@ void main() {
           }
           vec3 N = normalize(vec3(u * 0.85, tiltY, nz));
           col = metalShade(N, f0, shc, mt);
-          float glt = pow(0.5 + 0.5 * sin(y * (24.0 + 14.0 * r.y) + r.z * 40.0), 26.0) *
-              step(0.5, r.w);
-          col += vec3(1.0, 0.96, 0.85) * glt * 1.3;
+          float glt = pow(0.5 + 0.5 * sin(y * (24.0 + 14.0 * r.y) + r.z * 40.0), 40.0) *
+              step(0.82, r.w);
+          col += vec3(1.0, 0.96, 0.85) * glt * 0.35;
           col *= ao * 1.15;
         }
         over(accC, accA, col, cov);
@@ -373,15 +371,15 @@ void main() {
 
     // ---- beads threaded on a few strands (Boncuklu)
     if (isBead > 0.5) {
-      for (int b = 0; b < 10; b++) {
-        float id = float(b * 6 + 3);
+      for (int b = 0; b < 6; b++) {
+        float id = float(b * 9 + 4);
         float lf = floor(id / 20.0);
         vec4 r = h14(id + 1.0);
         for (int m = 0; m < 2; m++) {
           float fm = float(m);
-          float by = 0.46 + 0.20 * fm + 0.16 * r.y + 0.06 * r.x;
+          float by = 0.44 + 0.22 * fm + 0.12 * r.y;
           float bx = fiberX(r, lf, by);
-          float br = 0.030 + 0.006 * r.z;
+          float br = 0.025 + 0.004 * r.z;
           vec2 bd = vec2(p.x - bx, y - by);
           float rr = length(bd);
           if (rr > br + aa) continue;
@@ -491,10 +489,10 @@ void main() {
         vec3 shc = goldMat ? goldSh : silverSh;
         float inner = -sdf;
         vec3 col;
-        vec2 pb = q - vec2(0.0, 1.14);
-        bool onPearl = tip > 2.5 && length(pb) < 0.118 + aa * 0.5;
+        vec2 pb = q - vec2(0.0, 1.0);
+        bool onPearl = tip > 2.5 && length(pb) < 0.095 + aa * 0.5;
         if (onPearl) {
-          vec2 n2 = pb / 0.118;
+          vec2 n2 = pb / 0.095;
           vec3 Np = normalize(vec3(n2, sqrt(max(1.0 - dot(n2, n2), 0.02))));
           vec3 Hh = normalize(L + vec3(0.0, 0.0, 1.0));
           float dif = clamp(dot(Np, L) * 0.6 + 0.4, 0.0, 1.0);
@@ -510,7 +508,7 @@ void main() {
           float mtl = 1.0;
           if (tip > 1.5 && tip < 2.5) {
             // tulip: shade each petal on its own, with contact shadow between them
-            vec2 t = q - vec2(0.0, 0.99);
+            vec2 t = q - vec2(0.0, 0.93);
             float sC = tulipPart(t, 0.0);
             float sL = tulipPart(t, 1.0);
             float sR = tulipPart(t, 2.0);
