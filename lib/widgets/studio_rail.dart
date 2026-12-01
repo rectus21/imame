@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -6,8 +7,13 @@ import '../l10n/app_strings.dart';
 import '../models/engraving_config.dart';
 import '../models/tesbih_theme.dart';
 import '../services/imame_engraver.dart';
+import 'sheet_theme.dart';
 
 enum StudioRailTab { stone, cut, cord, backdrop, light, tassel }
+
+/// [rail] is the legacy right-edge rail; [sheet] is the half-height bottom
+/// sheet used by the quick bar's "Atölye" button.
+enum StudioRailLayout { rail, sheet }
 
 /// Sleek right-side translucent studio rail for live customization (Option 2)
 /// while keeping the full vertical tasbeeh strand shifted cleanly to the left.
@@ -36,6 +42,9 @@ class StudioRail extends StatefulWidget {
     this.onSelectAltinSaltanat,
     required this.onTabChanged,
     required this.onClose,
+    this.layout = StudioRailLayout.rail,
+    this.onOpenImame,
+    this.sheetHeight,
   });
 
   final double width;
@@ -66,6 +75,11 @@ class StudioRail extends StatefulWidget {
   final VoidCallback? onSelectAltinSaltanat;
   final ValueChanged<StudioRailTab> onTabChanged;
   final VoidCallback onClose;
+  final StudioRailLayout layout;
+  final VoidCallback? onOpenImame;
+
+  /// Sheet layout only; defaults to 54% of the screen height.
+  final double? sheetHeight;
 
   @override
   State<StudioRail> createState() => _StudioRailState();
@@ -163,6 +177,10 @@ class _StudioRailState extends State<StudioRail> {
     final accent =
         Color.lerp(_theme.inkAccent, const Color(0xFFE4D3B3), 0.45)!;
 
+    if (widget.layout == StudioRailLayout.sheet) {
+      return _buildSheet(context, s, lang, accent);
+    }
+
     return GestureDetector(
       onHorizontalDragEnd: (details) {
         if ((details.primaryVelocity ?? 0) > 240) {
@@ -257,7 +275,10 @@ class _StudioRailState extends State<StudioRail> {
                           color: Colors.white.withValues(alpha: 0.08),
                         ),
                         Expanded(
-                          child: _buildOptionsColumn(s, lang, accent),
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
+                            children: _optionChildren(s, lang, accent),
+                          ),
                         ),
                       ],
                     ),
@@ -268,6 +289,418 @@ class _StudioRailState extends State<StudioRail> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Half-height sheet layout (quick bar "Atölye")
+  // ---------------------------------------------------------------------------
+
+  static const List<_CollectionSpec> _collections = <_CollectionSpec>[
+    _CollectionSpec(
+      id: 'altin_saltanat',
+      nameTr: 'Altın Saltanat',
+      nameEn: 'Golden Reign',
+      subTr: 'Saf Altın · 33',
+      subEn: '24K Gold · 33',
+      colors: [Color(0xFFFBE8A0), Color(0xFFB98414), Color(0xFF5E3C04)],
+      ring: Color(0xFFF3D77A),
+      long: true,
+    ),
+    _CollectionSpec(
+      id: 'oltu',
+      nameTr: 'Erzurum Oniks',
+      nameEn: 'Erzurum Onyx',
+      subTr: 'Oltu · 925 gümüş',
+      subEn: 'Jet · 925 silver',
+      colors: [Color(0xFF4A505C), Color(0xFF14161B), Color(0xFF050506)],
+    ),
+    _CollectionSpec(
+      id: 'bal_kehribar',
+      nameTr: 'Bal Kehribar',
+      nameEn: 'Honey Amber',
+      subTr: 'Şeffaf kehribar',
+      subEn: 'Clear amber',
+      colors: [Color(0xFFFFE27A), Color(0xFFD9820A), Color(0xFF7A3A02)],
+      ring: Color(0xFFE2B24A),
+    ),
+    _CollectionSpec(
+      id: 'yesim',
+      nameTr: 'Zümrüt Yeşim',
+      nameEn: 'Emerald Jade',
+      subTr: 'Yeşim taşı',
+      subEn: 'Jade stone',
+      colors: [Color(0xFF59C58C), Color(0xFF1F7048), Color(0xFF0A2E1D)],
+      ring: Color(0xFFD6C27A),
+    ),
+    _CollectionSpec(
+      id: 'lapis',
+      nameTr: 'Lapis Lazuli',
+      nameEn: 'Lapis Lazuli',
+      subTr: 'Derin mavi',
+      subEn: 'Deep blue',
+      colors: [Color(0xFF4F7BE0), Color(0xFF173F9A), Color(0xFF081644)],
+      ring: Color(0xFFE0C877),
+    ),
+  ];
+
+  bool _collectionActive(_CollectionSpec c) {
+    if (c.id == 'altin_saltanat') {
+      return _theme.id == 'saf_altin' &&
+          _cut == BeadCutStyle.uzunKesim &&
+          _beadMode == 33;
+    }
+    return _theme.id == c.id;
+  }
+
+  void _selectCollection(_CollectionSpec c) {
+    if (c.id == 'altin_saltanat') {
+      final goldTheme = TesbihTheme.byId('saf_altin');
+      setState(() {
+        _theme = goldTheme;
+        _cut = BeadCutStyle.uzunKesim;
+        _beadMode = 33;
+        _style = TasselStyle.goldSystem;
+        _backdrop = StudioBackdrop.emerald;
+      });
+      widget.onSelectAltinSaltanat?.call();
+      return;
+    }
+    final theme = TesbihTheme.byId(c.id);
+    setState(() {
+      _theme = theme;
+      _style = theme.defaultTasselStyle;
+    });
+    widget.onSelectTheme(theme);
+  }
+
+  Widget _buildCollectionCard(_CollectionSpec c, AppLanguage lang, Color accent,
+      double width) {
+    final active = _collectionActive(c);
+    final gold = c.ring;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _selectCollection(c),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: width,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.lerp(c.colors[1], Colors.black, 0.55)!,
+              const Color(0xFF07090C),
+            ],
+          ),
+          border: Border.all(
+            color: active ? gold : Colors.white.withValues(alpha: 0.14),
+            width: active ? 1.6 : 0.9,
+          ),
+          boxShadow: active
+              ? [BoxShadow(color: gold.withValues(alpha: 0.28), blurRadius: 14)]
+              : null,
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 10, 8, 2),
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: _StrandPreviewPainter(
+                    colors: c.colors,
+                    ring: c.ring,
+                    long: c.long,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    lang == AppLanguage.tr ? c.nameTr : c.nameEn,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Marcellus',
+                      fontSize: 13,
+                      color: active
+                          ? const Color(0xFFFFF4D2)
+                          : ImameSheetTheme.ivoryInk,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    lang == AppLanguage.tr ? c.subTr : c.subEn,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.fade,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'CormorantGaramond',
+                      fontSize: 12,
+                      color: ImameSheetTheme.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCollectionStrip(AppStrings s, AppLanguage lang, Color accent) {
+    const cardW = 148.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(
+            children: [
+              Icon(Icons.diamond_outlined, size: 16, color: accent),
+              const SizedBox(width: 8),
+              Text(
+                s.collectionsTitle,
+                style: const TextStyle(
+                  fontFamily: 'Marcellus',
+                  fontSize: 13,
+                  letterSpacing: 0.6,
+                  color: ImameSheetTheme.ivoryInk,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 168,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: _collections.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (_, i) =>
+                _buildCollectionCard(_collections[i], lang, accent, cardW),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSheetTabs(AppStrings s, Color accent) {
+    final items = <(StudioRailTab, IconData, String)>[
+      (StudioRailTab.stone, Icons.diamond_outlined, s.railTabStone),
+      (StudioRailTab.cut, Icons.hexagon_outlined, s.railTabCut),
+      (StudioRailTab.cord, Icons.linear_scale, s.railTabCord),
+      (StudioRailTab.backdrop, Icons.texture, s.railTabBackdrop),
+      (StudioRailTab.light, Icons.wb_sunny_outlined, s.railTabLight),
+      (StudioRailTab.tassel, Icons.auto_awesome_outlined, s.railTabTassel),
+    ];
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        color: Colors.white.withValues(alpha: 0.04),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+      ),
+      child: Row(
+        children: [
+          for (final (tab, icon, label) in items)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _selectTab(tab),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    color: _tab == tab
+                        ? accent.withValues(alpha: 0.16)
+                        : Colors.transparent,
+                    border: Border.all(
+                      color: _tab == tab
+                          ? accent.withValues(alpha: 0.68)
+                          : Colors.transparent,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: _tab == tab ? accent : _theme.inkSecondary,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        style: TextStyle(
+                          fontFamily: 'Marcellus',
+                          fontSize: 9.5,
+                          color: _tab == tab
+                              ? _theme.inkPrimary
+                              : _theme.inkSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSheet(
+    BuildContext context,
+    AppStrings s,
+    AppLanguage lang,
+    Color accent,
+  ) {
+    final height = widget.sheetHeight ??
+        MediaQuery.sizeOf(context).height * 0.54;
+    return ImameSheetTheme.wrapFrostedSheet(
+      accent: accent,
+      constraints: BoxConstraints.tightFor(height: height),
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          ImameSheetTheme.grabHandle(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 10, 8),
+            child: Row(
+              children: [
+                Icon(Icons.handyman_outlined, size: 24, color: accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.studioSheetTitle,
+                        style: const TextStyle(
+                          fontFamily: 'Marcellus',
+                          fontSize: 20,
+                          color: ImameSheetTheme.ivoryInk,
+                        ),
+                      ),
+                      Text(
+                        s.studioSheetSubtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          height: 1.2,
+                          color: ImameSheetTheme.mutedInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.onOpenImame != null) ...[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onOpenImame,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        color: accent.withValues(alpha: 0.13),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.34),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.auto_fix_high_rounded,
+                              size: 14, color: accent),
+                          const SizedBox(width: 5),
+                          Text(
+                            s.imameButton,
+                            style: const TextStyle(
+                              fontFamily: 'Marcellus',
+                              fontSize: 11.5,
+                              color: ImameSheetTheme.ivoryInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                IconButton(
+                  onPressed: widget.onClose,
+                  tooltip: s.railCloseTooltip,
+                  icon: const Icon(
+                    Icons.close,
+                    size: 20,
+                    color: ImameSheetTheme.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _buildSheetTabs(s, accent),
+          const SizedBox(height: 10),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) {
+                const hPad = 16.0;
+                const gap = 8.0;
+                final usable = c.maxWidth - hPad * 2;
+                final cols = math.max(3, (usable / 112).floor());
+                final cellW = (usable - gap * (cols - 1)) / cols;
+                final cells = <Widget>[];
+                for (final w in _optionChildren(s, lang, accent)) {
+                  if (w is _RailOnly) continue;
+                  if (w is SizedBox && w.child == null) continue;
+                  if (w is _Full) {
+                    cells.add(SizedBox(width: usable, child: w.child));
+                  } else {
+                    cells.add(SizedBox(width: cellW, child: w));
+                  }
+                }
+                return ListView(
+                  padding: const EdgeInsets.only(bottom: 22),
+                  children: [
+                    _buildCollectionStrip(s, lang, accent),
+                    const SizedBox(height: 14),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: hPad),
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: 2,
+                        children: cells,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -365,34 +798,26 @@ class _StudioRailState extends State<StudioRail> {
     );
   }
 
-  Widget _buildOptionsColumn(AppStrings s, AppLanguage lang, Color accent) {
+  List<Widget> _optionChildren(AppStrings s, AppLanguage lang, Color accent) {
     switch (_tab) {
       case StudioRailTab.stone:
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
-          children: [
-            _buildBeadCountToggle(accent),
+        return [
+            _Full(child: _buildBeadCountToggle(accent)),
             const SizedBox(height: 8),
-            _buildAltinSaltanatCard(lang),
+            _RailOnly(child: _buildAltinSaltanatCard(lang)),
             const SizedBox(height: 10),
             for (final theme in TesbihTheme.all) _buildStoneItem(theme, lang),
-          ],
-        );
+          ];
       case StudioRailTab.cut:
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
-          children: [
-            _buildBeadSizeToggle(lang, accent),
+        return [
+            _Full(child: _buildBeadSizeToggle(lang, accent)),
             const SizedBox(height: 10),
             for (final c in BeadCutStyle.values) _buildCutItem(c, lang, accent),
             const SizedBox(height: 8),
-            _buildInlayToggle(s, accent),
-          ],
-        );
+            _Full(child: _buildInlayToggle(s, accent)),
+          ];
       case StudioRailTab.cord:
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
-          children: [
+        return [
             for (final cc in CordColorOption.values)
               _buildDiscItem(
                 label: cc.label(lang),
@@ -417,12 +842,9 @@ class _StudioRailState extends State<StudioRail> {
                   _emitCraft();
                 },
               ),
-          ],
-        );
+          ];
       case StudioRailTab.backdrop:
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
-          children: [
+        return [
             for (final bg in StudioBackdrop.values)
               _buildDiscItem(
                 label: bg.label(lang),
@@ -434,12 +856,9 @@ class _StudioRailState extends State<StudioRail> {
                   _emitCraft();
                 },
               ),
-          ],
-        );
+          ];
       case StudioRailTab.light:
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
-          children: [
+        return [
             for (final atm in StudioAtmosphere.values)
               _buildDiscItem(
                 label: atm.label(lang),
@@ -469,12 +888,9 @@ class _StudioRailState extends State<StudioRail> {
                   _emitCraft();
                 },
               ),
-          ],
-        );
+          ];
       case StudioRailTab.tassel:
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 14),
-          children: [
+        return [
             _sectionLabel(s.imameShapeLabel),
             const SizedBox(height: 6),
             for (final sh in ImameShape.values)
@@ -589,8 +1005,7 @@ class _StudioRailState extends State<StudioRail> {
                   ),
                 ),
               ),
-          ],
-        );
+          ];
     }
   }
 
@@ -623,14 +1038,16 @@ class _StudioRailState extends State<StudioRail> {
   }
 
   Widget _sectionLabel(String text) {
-    return Text(
-      text,
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        fontFamily: 'Marcellus',
-        fontSize: 9.0,
-        letterSpacing: 1.2,
-        color: _theme.inkSecondary,
+    return _Full(
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontFamily: 'Marcellus',
+          fontSize: 9.0,
+          letterSpacing: 1.2,
+          color: _theme.inkSecondary,
+        ),
       ),
     );
   }
@@ -1028,4 +1445,130 @@ class _StudioRailState extends State<StudioRail> {
       ),
     );
   }
+}
+
+/// Marks an option that spans the whole row in the sheet layout.
+class _Full extends StatelessWidget {
+  const _Full({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// Option shown only in the legacy rail layout.
+class _RailOnly extends StatelessWidget {
+  const _RailOnly({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class _CollectionSpec {
+  const _CollectionSpec({
+    required this.id,
+    required this.nameTr,
+    required this.nameEn,
+    required this.subTr,
+    required this.subEn,
+    required this.colors,
+    this.ring = const Color(0xFFD9DEE6),
+    this.long = false,
+  });
+
+  final String id;
+  final String nameTr;
+  final String nameEn;
+  final String subTr;
+  final String subEn;
+  final List<Color> colors;
+  final Color ring;
+  final bool long;
+}
+
+/// Procedural preview of a short strand: three beads, metal rings and a cord.
+class _StrandPreviewPainter extends CustomPainter {
+  _StrandPreviewPainter({
+    required this.colors,
+    required this.ring,
+    required this.long,
+  });
+
+  final List<Color> colors;
+  final Color ring;
+  final bool long;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final beadW = long ? size.width * 0.34 : size.width * 0.50;
+    final beadH = long ? size.height * 0.29 : size.height * 0.27;
+    final gap = size.height * 0.035;
+    const count = 3;
+    final total = count * beadH + (count - 1) * gap;
+    var y = (size.height - total) / 2;
+
+    canvas.drawLine(
+      Offset(cx, 0),
+      Offset(cx, size.height),
+      Paint()
+        ..color = ring.withValues(alpha: 0.35)
+        ..strokeWidth = 1.2,
+    );
+
+    for (var i = 0; i < count; i++) {
+      final rect = Rect.fromLTWH(cx - beadW / 2, y, beadW, beadH);
+      final rrect = RRect.fromRectAndRadius(
+        rect,
+        Radius.circular(long ? beadW * 0.28 : beadW * 0.5),
+      );
+      canvas.drawShadow(Path()..addRRect(rrect), Colors.black, 4, true);
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.45, -0.5),
+            radius: 1.0,
+            colors: colors,
+          ).createShader(rect),
+      );
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8
+          ..color = Colors.white.withValues(alpha: 0.18),
+      );
+      // specular glint
+      canvas.drawOval(
+        Rect.fromLTWH(
+          rect.left + beadW * 0.18,
+          rect.top + beadH * 0.12,
+          beadW * 0.22,
+          beadH * 0.20,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.32),
+      );
+      if (i < count - 1) {
+        final ringY = y + beadH + gap / 2;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(cx, ringY),
+              width: beadW * 0.78,
+              height: math.max(3.0, gap * 1.3),
+            ),
+            const Radius.circular(2),
+          ),
+          Paint()..color = ring,
+        );
+      }
+      y += beadH + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StrandPreviewPainter old) =>
+      old.colors != colors || old.ring != ring || old.long != long;
 }

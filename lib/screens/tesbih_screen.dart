@@ -15,14 +15,16 @@ import '../services/sound_haptic_service.dart';
 import '../services/storage_service.dart';
 import '../services/tesbih_physics.dart';
 import '../services/tilt_service.dart';
+import '../widgets/counter_actions.dart';
 import '../widgets/dhikr_picker_sheet.dart';
 import '../widgets/engraving_sheet.dart';
 import '../widgets/imame_toast.dart';
 import '../widgets/nefes_ring.dart';
 import '../widgets/pocket_mode_overlay.dart';
-import '../widgets/rolling_counter.dart';
+import '../widgets/quick_bar.dart';
 import '../widgets/settings_sheet.dart';
 import '../widgets/sheet_theme.dart';
+import '../widgets/stats_sheet.dart';
 import '../widgets/studio_rail.dart';
 import '../widgets/tasbeeh_canvas.dart';
 import '../widgets/tesbihat_guide_sheet.dart';
@@ -83,7 +85,9 @@ class _TesbihScreenState extends State<TesbihScreen>
   bool _showcaseMode = false;
   bool _resetArmed = false;
   bool _zenHidden = false;
-  bool _studioRailOpen = false;
+  bool _studioRailOpen = false; // true while the Atölye sheet is open
+  bool _pendingImameSheet = false;
+  QuickBarTab _quickActive = QuickBarTab.zikir;
   bool _tasselTabFocused = false;
   bool _pocketMode = false;
   int _scaledSheetDepth = 0;
@@ -452,10 +456,6 @@ class _TesbihScreenState extends State<TesbihScreen>
         _exitPocketMode();
         return;
       }
-      if (_studioRailOpen) {
-        _closeStudioRail();
-        return;
-      }
     }
     final isSpace = key == LogicalKeyboardKey.space;
     final isVolumeOrArrow = _volumeKeyCountEnabled &&
@@ -630,34 +630,78 @@ class _TesbihScreenState extends State<TesbihScreen>
     );
   }
 
-  void _openStudioRail(double viewportWidth) {
+  Future<void> _openStudioSheet() async {
+    if (_studioRailOpen) return;
     _revealZenChrome();
     _zenIdleTimer?.cancel();
-    final railW = (viewportWidth * 0.42).clamp(158.0, 204.0);
+    final prevShowcase = _showcaseMode;
     setState(() {
       _studioRailOpen = true;
       _tasselTabFocused = false;
+      _quickActive = QuickBarTab.studio;
     });
-    _physics.setStudioRailOpen(true, railWidthPx: railW);
-  }
+    // Lift the strand into the upper half so it stays visible above the sheet.
+    _physics.setSpotlightMode(prevShowcase, sheetOpen: true);
 
-  void _closeStudioRail() {
-    if (!_studioRailOpen) return;
+    await ImameSheetTheme.showFrostedModalSheet<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.10),
+      builder: (sheetContext) => StudioRail(
+        layout: StudioRailLayout.sheet,
+        width: MediaQuery.sizeOf(sheetContext).width,
+        strings: AppStrings(_language),
+        currentTheme: _theme,
+        beadMode: _physics.beadMode,
+        tasselStyle: _tasselStyle,
+        tasselTip: _tasselTip,
+        atmosphere: _atmosphere,
+        backdrop: _backdrop,
+        cordColor: _cordColor,
+        cutStyle: _cutStyle,
+        beadSize: _beadSize,
+        inlayEnabled: _inlayEnabled,
+        imameShape: _engraving.shape,
+        onSelectTheme: (next) => unawaited(_selectTheme(next)),
+        onSelectBeadMode: (m) => unawaited(_selectBeadMode(m)),
+        onSelectTassel: (st, tp) => unawaited(_selectTassel(st, tp)),
+        onSelectCraftVisuals: (atm, bg, cc, cut, inlay) =>
+            unawaited(_selectCraftVisuals(atm, bg, cc, cut, inlay)),
+        onSelectBeadSize: (sz) => unawaited(_selectBeadSize(sz)),
+        onSelectImameShape: (sh) {
+          final next = _engraving.copyWith(shape: sh);
+          setState(() => _engraving = next);
+          unawaited(_storage.saveEngraving(next));
+        },
+        onSelectAltinSaltanat: () => unawaited(_selectAltinSaltanat()),
+        onTabChanged: _handleStudioRailTabChanged,
+        onOpenImame: () {
+          _pendingImameSheet = true;
+          Navigator.of(sheetContext).pop();
+        },
+        onClose: () => Navigator.of(sheetContext).pop(),
+      ),
+    );
+
+    if (!mounted) return;
     setState(() {
       _studioRailOpen = false;
       _tasselTabFocused = false;
+      _quickActive = QuickBarTab.zikir;
     });
-    _physics.setStudioRailOpen(false);
     _physics.setSpotlightMode(_showcaseMode, sheetOpen: false);
+    if (_pendingImameSheet) {
+      _pendingImameSheet = false;
+      await _openEngravingSheet();
+    }
   }
 
   void _handleStudioRailTabChanged(StudioRailTab tab) {
     if (tab == StudioRailTab.tassel) {
       _tasselTabFocused = true;
-      _physics.setSpotlightMode(true, sheetOpen: false);
+      _physics.setSpotlightMode(true, sheetOpen: true);
     } else if (_tasselTabFocused) {
       _tasselTabFocused = false;
-      _physics.setSpotlightMode(_showcaseMode, sheetOpen: false);
+      _physics.setSpotlightMode(_showcaseMode, sheetOpen: true);
     }
   }
 
@@ -665,9 +709,13 @@ class _TesbihScreenState extends State<TesbihScreen>
     required WidgetBuilder builder,
     Color? barrierColor,
     bool scaleBackdrop = true,
+    QuickBarTab? tab,
   }) async {
-    if (scaleBackdrop) {
-      setState(() => _scaledSheetDepth++);
+    if (scaleBackdrop || tab != null) {
+      setState(() {
+        if (scaleBackdrop) _scaledSheetDepth++;
+        if (tab != null) _quickActive = tab;
+      });
     }
     try {
       return await ImameSheetTheme.showFrostedModalSheet<T>(
@@ -676,8 +724,13 @@ class _TesbihScreenState extends State<TesbihScreen>
         barrierColor: barrierColor,
       );
     } finally {
-      if (scaleBackdrop && mounted) {
-        setState(() => _scaledSheetDepth = (_scaledSheetDepth - 1).clamp(0, 99));
+      if ((scaleBackdrop || tab != null) && mounted) {
+        setState(() {
+          if (scaleBackdrop) {
+            _scaledSheetDepth = (_scaledSheetDepth - 1).clamp(0, 99);
+          }
+          if (tab != null) _quickActive = QuickBarTab.zikir;
+        });
       }
     }
   }
@@ -698,7 +751,6 @@ class _TesbihScreenState extends State<TesbihScreen>
   }
 
   Future<void> _openEngravingSheet() async {
-    _closeStudioRail();
     _revealZenChrome();
     final prevShowcase = _showcaseMode;
     _physics.setSpotlightMode(true, sheetOpen: true);
@@ -775,6 +827,7 @@ class _TesbihScreenState extends State<TesbihScreen>
   Future<void> _openDhikrPicker() async {
     _revealZenChrome();
     await _presentSheet<void>(
+      tab: QuickBarTab.zikir,
       builder: (_) => DhikrPickerSheet(
         strings: AppStrings(_language),
         theme: _theme,
@@ -812,7 +865,6 @@ class _TesbihScreenState extends State<TesbihScreen>
 
   void _enterPocketMode() {
     ImameToast.dismiss(immediate: true);
-    _closeStudioRail();
     _zenIdleTimer?.cancel();
     setState(() => _pocketMode = true);
   }
@@ -837,11 +889,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       initialLifetimeCount: saved.lifetimeCount,
     )..setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
     if (_studioRailOpen) {
-      final w = MediaQuery.sizeOf(context).width;
-      _physics.setStudioRailOpen(
-        true,
-        railWidthPx: (w * 0.42).clamp(158.0, 204.0),
-      );
+      _physics.setSpotlightMode(_showcaseMode, sheetOpen: true);
     }
 
     setState(() {
@@ -902,10 +950,25 @@ class _TesbihScreenState extends State<TesbihScreen>
     unawaited(_pushWidgetSnapshot());
   }
 
+  Future<void> _openStatsSheet() async {
+    _revealZenChrome();
+    await _presentSheet<void>(
+      tab: QuickBarTab.stats,
+      builder: (_) => StatsSheet(
+        strings: AppStrings(_language),
+        theme: _theme,
+        dailyCounts: _dailyCounts,
+        lifetimeCount: _physics.lifetimeCount,
+        patinaEnabled: _patinaEnabled,
+      ),
+    );
+  }
+
   Future<void> _openSettings() async {
     _revealZenChrome();
     final prevPatina = _patinaEnabled;
     await _presentSheet<void>(
+      tab: QuickBarTab.settings,
       builder: (_) => SettingsSheet(
         strings: AppStrings(_language),
         theme: _theme,
@@ -996,6 +1059,13 @@ class _TesbihScreenState extends State<TesbihScreen>
     ));
   }
 
+  void _handleUndoTap() {
+    _revealZenChrome();
+    final event = _physics.undoOne();
+    if (event == null) return;
+    unawaited(_handleStepEvent(event));
+  }
+
   void _handleResetTap() {
     _revealZenChrome();
     if (_physics.count == 0 && _physics.round == 0) return;
@@ -1036,8 +1106,8 @@ class _TesbihScreenState extends State<TesbihScreen>
         ? '${fatimaStage.title(_language).toUpperCase()}  ·  ${fatimaStage.stageNumber}/3'
         : _dhikr.title(_language).toUpperCase();
     final chromeOpacity = _zenHidden ? 0.0 : 1.0;
-    final topHudOpacity = (_zenHidden || _studioRailOpen) ? 0.0 : 1.0;
-    final dockHidden = _zenHidden || _studioRailOpen;
+    final topHudOpacity = _zenHidden ? 0.0 : 1.0;
+    final dockHidden = _zenHidden;
     final softAccent = ImameSheetTheme.softAccent(t);
     final brightHeaderAccent =
         Color.lerp(softAccent, const Color(0xFFFFF2D6), 0.42)!;
@@ -1052,7 +1122,6 @@ class _TesbihScreenState extends State<TesbihScreen>
         backgroundColor: Colors.black,
         body: LayoutBuilder(
           builder: (context, constraints) {
-            final railWidth = (constraints.maxWidth * 0.42).clamp(158.0, 204.0);
             return MouseRegion(
             onHover: (event) {
               if (!_tiltLightEnabled) return;
@@ -1199,8 +1268,9 @@ class _TesbihScreenState extends State<TesbihScreen>
                     ),
                   ),
 
-                // Top HUD: frameless editorial dhikr on top-left, NefesRing on top-right
-                // (center vertical corridor stays 100% open for the tasbeeh strand)
+                // Top HUD: dhikr title + quick orbs on the left, counter ring
+                // with Geri Al / Sıfırla on the right (the centre corridor stays
+                // open for the tasbeeh strand).
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -1208,203 +1278,200 @@ class _TesbihScreenState extends State<TesbihScreen>
                     child: Listener(
                       behavior: HitTestBehavior.translucent,
                       onPointerDown: (_) => _revealZenChrome(),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth * 0.42,
-                            ),
-                            child: Stack(
-                              alignment: Alignment.topLeft,
-                              children: [
-                                AnimatedOpacity(
-                                  opacity: topHudOpacity,
-                                  duration: const Duration(milliseconds: 280),
-                                  child: IgnorePointer(
-                                    ignoring: _zenHidden || _studioRailOpen,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: _openDhikrPicker,
-                                          child: AnimatedSwitcher(
-                                            duration: const Duration(
-                                                milliseconds: 280),
-                                            child: Column(
-                                              key: ValueKey<String>(headerTitle),
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                if (headerArabic.isNotEmpty)
-                                                  Text(
-                                                    headerArabic,
-                                                    textDirection:
-                                                        TextDirection.rtl,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontFamily: 'Amiri',
-                                                      fontSize: 26,
-                                                      height: 1.12,
-                                                      color: Color(0xFFFFFDF8),
-                                                      shadows: [
-                                                        Shadow(
-                                                          color:
-                                                              Color(0xD9000000),
-                                                          blurRadius: 12,
-                                                          offset: Offset(0, 2),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                const SizedBox(height: 3),
-                                                Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Flexible(
-                                                      child: Text(
-                                                        headerTitle,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontFamily:
-                                                              'Marcellus',
-                                                          fontSize: 12.0,
-                                                          letterSpacing: 1.3,
-                                                          color:
-                                                              brightHeaderAccent,
-                                                          shadows: const [
-                                                            Shadow(
-                                                              color: Color(
-                                                                  0xCC000000),
-                                                              blurRadius: 10,
-                                                              offset:
-                                                                  Offset(0, 1),
-                                                            ),
-                                                          ],
-                                                        ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  child: AnimatedOpacity(
+                                    opacity: topHudOpacity,
+                                    duration:
+                                        const Duration(milliseconds: 280),
+                                    child: IgnorePointer(
+                                      ignoring: _zenHidden,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: _openDhikrPicker,
+                                            child: AnimatedSwitcher(
+                                              duration: const Duration(
+                                                  milliseconds: 280),
+                                              child: Column(
+                                                key: ValueKey<String>(
+                                                    headerTitle),
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize:
+                                                    MainAxisSize.min,
+                                                children: [
+                                                  if (headerArabic.isNotEmpty)
+                                                    Text(
+                                                      headerArabic,
+                                                      textDirection:
+                                                          TextDirection.rtl,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow
+                                                          .ellipsis,
+                                                      style: const TextStyle(
+                                                        fontFamily: 'Amiri',
+                                                        fontSize: 26,
+                                                        height: 1.12,
+                                                        color:
+                                                            Color(0xFFFFFDF8),
+                                                        shadows: [
+                                                          Shadow(
+                                                            color: Color(
+                                                                0xD9000000),
+                                                            blurRadius: 12,
+                                                            offset:
+                                                                Offset(0, 2),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ),
-                                                    const SizedBox(width: 4),
-                                                    Icon(
-                                                      Icons.keyboard_arrow_down,
-                                                      size: 16,
-                                                      color: brightHeaderAccent,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
+                                                  const SizedBox(height: 3),
+                                                  Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          headerTitle,
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontFamily:
+                                                                'Marcellus',
+                                                            fontSize: 12.0,
+                                                            letterSpacing: 1.3,
+                                                            color:
+                                                                brightHeaderAccent,
+                                                            shadows: const [
+                                                              Shadow(
+                                                                color: Color(
+                                                                    0xCC000000),
+                                                                blurRadius: 10,
+                                                                offset: Offset(
+                                                                    0, 1),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Icon(
+                                                        Icons
+                                                            .keyboard_arrow_down,
+                                                        size: 16,
+                                                        color:
+                                                            brightHeaderAccent,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _WhisperOrbButton(
-                                              icon: _showcaseMode
-                                                  ? Icons.blur_on
-                                                  : Icons.auto_awesome_outlined,
-                                              size: 34,
-                                              tooltip: _showcaseMode
-                                                  ? s.closeMode
-                                                  : s.full3DMode,
-                                              active: _showcaseMode,
-                                              accentColor: softAccent,
-                                              onTap: _toggleShowcaseMode,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            _WhisperOrbButton(
-                                              icon: Icons.visibility_off_outlined,
-                                              size: 34,
-                                              tooltip: s.pocketModeTooltip,
-                                              accentColor: softAccent,
-                                              onTap: _enterPocketMode,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            _WhisperOrbButton(
-                                              icon: Icons.tune_rounded,
-                                              size: 34,
-                                              tooltip: s.settingsTitle,
-                                              accentColor: softAccent,
-                                              onTap: _openSettings,
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                AnimatedOpacity(
-                                  opacity: _studioRailOpen ? 1.0 : 0.0,
-                                  duration: const Duration(milliseconds: 220),
-                                  child: IgnorePointer(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        RollingCounter(
-                                          value: _physics.count,
-                                          style: const TextStyle(
-                                            fontFamily: 'CormorantGaramond',
-                                            fontSize: 35,
-                                            fontWeight: FontWeight.w500,
-                                            height: 0.95,
-                                            color: Color(0xFFFFFDF8),
-                                            shadows: [
-                                              Shadow(
-                                                color: Color(0xCC000000),
-                                                blurRadius: 10,
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _WhisperOrbButton(
+                                                icon: _showcaseMode
+                                                    ? Icons.blur_on
+                                                    : Icons
+                                                        .auto_awesome_outlined,
+                                                size: 34,
+                                                tooltip: _showcaseMode
+                                                    ? s.closeMode
+                                                    : s.full3DMode,
+                                                active: _showcaseMode,
+                                                accentColor: softAccent,
+                                                onTap: _toggleShowcaseMode,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              _WhisperOrbButton(
+                                                icon: Icons
+                                                    .visibility_off_outlined,
+                                                size: 34,
+                                                tooltip: s.pocketModeTooltip,
+                                                accentColor: softAccent,
+                                                onTap: _enterPocketMode,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              _WhisperOrbButton(
+                                                icon: _audio.soundEnabled
+                                                    ? Icons.volume_up_outlined
+                                                    : Icons
+                                                        .volume_off_outlined,
+                                                size: 34,
+                                                tooltip: _audio.soundEnabled
+                                                    ? s.soundOn
+                                                    : s.soundOff,
+                                                accentColor: softAccent,
+                                                onTap: _toggleSound,
                                               ),
                                             ],
                                           ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Padding(
-                                          padding: const EdgeInsets.only(top: 8),
-                                          child: Text(
-                                            '/ ${_physics.beadMode}',
-                                            style: const TextStyle(
-                                              fontFamily: 'Marcellus',
-                                              fontSize: 14,
-                                              letterSpacing: 1.2,
-                                              color: Color(0xFFDDD5C7),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          AnimatedOpacity(
-                            opacity: _studioRailOpen
-                                ? 0.0
-                                : (_zenHidden ? 0.38 : 1.0),
-                            duration: const Duration(milliseconds: 340),
-                            child: IgnorePointer(
-                              ignoring: _studioRailOpen,
-                              child: NefesRing(
-                                count: _physics.count,
-                                beadMode: _physics.beadMode,
-                                round: _physics.round,
-                                roundUnit: s.roundUnit,
-                                accentColor: softAccent,
-                                customProgressText: _dhikr.isCustom
-                                    ? '($totalSessionCount/${_dhikr.targetPerRound})'
-                                    : null,
                               ),
+                              const SizedBox(width: 6),
+                              AnimatedOpacity(
+                                opacity: _zenHidden ? 0.38 : 1.0,
+                                duration: const Duration(milliseconds: 340),
+                                child: NefesRing(
+                                  count: _physics.count,
+                                  beadMode: _physics.beadMode,
+                                  round: _physics.round,
+                                  roundUnit: s.roundUnit,
+                                  accentColor: softAccent,
+                                  customProgressText: _dhikr.isCustom
+                                      ? '($totalSessionCount/${_dhikr.targetPerRound})'
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              AnimatedOpacity(
+                                opacity: topHudOpacity,
+                                duration: const Duration(milliseconds: 280),
+                                child: IgnorePointer(
+                                  ignoring: _zenHidden,
+                                  child: ImameCounterActions(
+                                    strings: s,
+                                    accentColor: softAccent,
+                                    canUndo: _physics.count > 0 ||
+                                        _physics.round > 0,
+                                    canReset: _physics.count > 0 ||
+                                        _physics.round > 0,
+                                    resetArmed: _resetArmed,
+                                    onUndo: _handleUndoTap,
+                                    onReset: _handleResetTap,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ResetArmedHint(
+                              strings: s,
+                              total: _physics.round * _physics.beadMode +
+                                  _physics.count,
+                              visible: _resetArmed && !_zenHidden,
+                              accentColor: brightHeaderAccent,
                             ),
                           ),
                         ],
@@ -1413,6 +1480,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                   ),
                 ),
 
+                // Quick-access bar: always visible, hidden only by zen mode.
                 Align(
                   alignment: Alignment.bottomCenter,
                   child: SafeArea(
@@ -1426,7 +1494,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                         child: IgnorePointer(
                           ignoring: dockHidden,
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -1447,117 +1515,20 @@ class _TesbihScreenState extends State<TesbihScreen>
                                     ),
                                   ),
                                 ),
-                                Row(
-                                  children: [
-                                    _WhisperOrbButton(
-                                      icon: _audio.soundEnabled
-                                          ? Icons.volume_up_outlined
-                                          : Icons.volume_off_outlined,
-                                      size: 42,
-                                      tooltip: _audio.soundEnabled
-                                          ? s.soundOn
-                                          : s.soundOff,
-                                      accentColor: softAccent,
-                                      onTap: _toggleSound,
-                                    ),
-                                    const Spacer(),
-                                    _WhisperCapsuleButton(
-                                      label: s.studioButton,
-                                      icon: Icons.blur_circular_rounded,
-                                      accentColor: softAccent,
-                                      onTap: () => _openStudioRail(
-                                        constraints.maxWidth,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    _WhisperCapsuleButton(
-                                      label: s.imameButton,
-                                      icon: Icons.auto_fix_high_rounded,
-                                      accentColor: softAccent,
-                                      tinted: true,
-                                      onTap: _openEngravingSheet,
-                                    ),
-                                    const Spacer(),
-                                    _WhisperOrbButton(
-                                      icon: _resetArmed
-                                          ? Icons.check_rounded
-                                          : Icons.refresh_rounded,
-                                      size: 42,
-                                      tooltip: _resetArmed
-                                          ? s.resetConfirm
-                                          : s.reset,
-                                      active: _resetArmed,
-                                      enabled: _physics.count > 0 ||
-                                          _physics.round > 0,
-                                      accentColor: softAccent,
-                                      onTap: _handleResetTap,
-                                    ),
-                                  ],
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 520),
+                                  child: ImameQuickBar(
+                                    strings: s,
+                                    accentColor: softAccent,
+                                    active: _quickActive,
+                                    onZikir: _openDhikrPicker,
+                                    onStudio: _openStudioSheet,
+                                    onStats: _openStatsSheet,
+                                    onSettings: _openSettings,
+                                  ),
                                 ),
                               ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Right-edge translucent Studio Rail (Option 2) keeping the full strand live on the left
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  width: railWidth,
-                  child: SafeArea(
-                    left: false,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: AnimatedSlide(
-                        offset:
-                            _studioRailOpen ? Offset.zero : const Offset(1.08, 0),
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        child: IgnorePointer(
-                          ignoring: !_studioRailOpen,
-                          child: AnimatedOpacity(
-                            opacity: _studioRailOpen ? 1.0 : 0.0,
-                            duration: const Duration(milliseconds: 220),
-                            child: StudioRail(
-                              width: railWidth,
-                              strings: s,
-                              currentTheme: t,
-                              beadMode: _physics.beadMode,
-                              tasselStyle: _tasselStyle,
-                              tasselTip: _tasselTip,
-                              atmosphere: _atmosphere,
-                              backdrop: _backdrop,
-                              cordColor: _cordColor,
-                              cutStyle: _cutStyle,
-                              beadSize: _beadSize,
-                              inlayEnabled: _inlayEnabled,
-                              imameShape: _engraving.shape,
-                              onSelectTheme: (next) =>
-                                  unawaited(_selectTheme(next)),
-                              onSelectBeadMode: (m) =>
-                                  unawaited(_selectBeadMode(m)),
-                              onSelectTassel: (st, tp) =>
-                                  unawaited(_selectTassel(st, tp)),
-                              onSelectCraftVisuals:
-                                  (atm, bg, cc, cut, inlay) => unawaited(
-                                _selectCraftVisuals(atm, bg, cc, cut, inlay),
-                              ),
-                              onSelectBeadSize: (sz) =>
-                                  unawaited(_selectBeadSize(sz)),
-                              onSelectImameShape: (sh) {
-                                final next = _engraving.copyWith(shape: sh);
-                                setState(() => _engraving = next);
-                                unawaited(_storage.saveEngraving(next));
-                              },
-                              onSelectAltinSaltanat: () =>
-                                  unawaited(_selectAltinSaltanat()),
-                              onTabChanged: _handleStudioRailTabChanged,
-                              onClose: _closeStudioRail,
                             ),
                           ),
                         ),
@@ -1604,7 +1575,6 @@ class _WhisperOrbButton extends StatelessWidget {
     required this.accentColor,
     required this.onTap,
     this.active = false,
-    this.enabled = true,
   });
 
   final IconData icon;
@@ -1613,18 +1583,16 @@ class _WhisperOrbButton extends StatelessWidget {
   final Color accentColor;
   final VoidCallback onTap;
   final bool active;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    final fg = !enabled
-        ? Colors.white.withValues(alpha: 0.25)
-        : (active ? accentColor : const Color(0xFFF3EDE3).withValues(alpha: 0.85));
+    final fg =
+        active ? accentColor : const Color(0xFFF3EDE3).withValues(alpha: 0.85);
 
     return Tooltip(
       message: tooltip,
       child: GestureDetector(
-        onTap: enabled ? onTap : null,
+        onTap: onTap,
         child: ClipOval(
           child: BackdropFilter(
             filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
@@ -1645,79 +1613,6 @@ class _WhisperOrbButton extends StatelessWidget {
                 ),
               ),
               child: Icon(icon, size: size * 0.45, color: fg),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WhisperCapsuleButton extends StatelessWidget {
-  const _WhisperCapsuleButton({
-    required this.label,
-    required this.icon,
-    required this.accentColor,
-    required this.onTap,
-    this.tinted = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color accentColor;
-  final VoidCallback onTap;
-  final bool tinted;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = tinted ? const Color(0xFFF6ECD7) : const Color(0xFFF3EDE3);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              color: tinted
-                  ? accentColor.withValues(alpha: 0.13)
-                  : const Color(0x8A0B0D11),
-              border: Border.all(
-                color: tinted
-                    ? accentColor.withValues(alpha: 0.34)
-                    : Colors.white.withValues(alpha: 0.12),
-                width: 0.8,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x55000000),
-                  blurRadius: 14,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 16,
-                  color: tinted ? accentColor : fg.withValues(alpha: 0.88),
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Marcellus',
-                    fontSize: 12.0,
-                    letterSpacing: 1.1,
-                    color: fg,
-                  ),
-                ),
-              ],
             ),
           ),
         ),

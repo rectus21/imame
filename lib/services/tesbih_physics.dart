@@ -314,29 +314,38 @@ class TesbihPhysics {
     }
 
     if (p <= -pullThreshold &&
-        pointerVelocityY.abs() <= slowUndoVelocityLimit &&
-        (_count > 0 || _round > 0)) {
-      _camShift = -1.0;
-      _cordWorldSlots -= 1.0;
-      impulseTassel(-0.95);
-      if (_count > 0) {
-        _count -= 1;
-      } else if (_round > 0) {
-        _round -= 1;
-        _count = _beadMode - 1;
-      }
-      if (_lifetimeCount > 0) _lifetimeCount -= 1;
-      return TesbihStepEvent(
-        type: TesbihEventType.undone,
-        beadCount: _count,
-        roundCount: _round,
-        lifetimeCount: _lifetimeCount,
-      );
+        pointerVelocityY.abs() <= slowUndoVelocityLimit) {
+      final undone = undoOne();
+      if (undone != null) return undone;
     }
 
     _snapProgress = p;
     impulseTassel(p * 0.45);
     return null;
+  }
+
+  /// Steps the counter back by one bead (slow upward pull and the on-screen
+  /// "Geri Al" button share this). Returns null when there is nothing to undo.
+  TesbihStepEvent? undoOne() {
+    if (_count <= 0 && _round <= 0) return null;
+    _dragProgress = 0.0;
+    _snapProgress = 0.0;
+    _camShift = -1.0;
+    _cordWorldSlots -= 1.0;
+    impulseTassel(-0.95);
+    if (_count > 0) {
+      _count -= 1;
+    } else if (_round > 0) {
+      _round -= 1;
+      _count = _beadMode - 1;
+    }
+    if (_lifetimeCount > 0) _lifetimeCount -= 1;
+    return TesbihStepEvent(
+      type: TesbihEventType.undone,
+      beadCount: _count,
+      roundCount: _round,
+      lifetimeCount: _lifetimeCount,
+    );
   }
 
   TesbihStepEvent stepForward() {

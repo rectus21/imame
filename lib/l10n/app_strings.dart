@@ -52,6 +52,25 @@ class AppStrings {
   String get reset => isTr ? 'SIFIRLA' : 'RESET';
   String get resetConfirm => isTr ? 'EMİN MİSİN?' : 'CONFIRM?';
 
+  // Quick access bar (concept A)
+  String get quickZikir => isTr ? 'Zikir' : 'Dhikr';
+  String get quickStudio => isTr ? 'Atölye' : 'Studio';
+  String get quickStats => isTr ? 'İstatistik' : 'Stats';
+  String get quickSettings => isTr ? 'Ayarlar' : 'Settings';
+  String get undoButton => isTr ? 'Geri Al' : 'Undo';
+  String get resetButton => isTr ? 'Sıfırla' : 'Reset';
+  String get resetArmedLabel => isTr ? 'Emin misin?' : 'Sure?';
+  String resetArmedHint(int total) => isTr
+      ? 'Tekrar dokun: $total sayım sıfırlanacak'
+      : 'Tap again: $total counts will be reset';
+  String get studioSheetTitle => isTr ? 'Atölye' : 'Studio';
+  String get studioSheetSubtitle => isTr
+      ? 'Tesbihinizi zevkinize göre tasarlayın.'
+      : 'Design your tasbeeh to your taste.';
+  String get collectionsTitle =>
+      isTr ? 'Özel Koleksiyonlar' : 'Featured Collections';
+  String get statsSheetTitle => isTr ? 'İSTATİSTİK' : 'STATISTICS';
+
   String get themePickerClose => isTr ? 'Kapat' : 'Close';
   String get railTabStone => isTr ? 'Taş' : 'Stone';
   String get railTabCut => isTr ? 'Kesim' : 'Cut';

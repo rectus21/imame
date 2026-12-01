@@ -1,0 +1,263 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tesbih_3d/l10n/app_strings.dart';
+import 'package:tesbih_3d/models/tesbih_theme.dart';
+import 'package:tesbih_3d/services/tesbih_physics.dart';
+import 'package:tesbih_3d/widgets/counter_actions.dart';
+import 'package:tesbih_3d/widgets/quick_bar.dart';
+import 'package:tesbih_3d/widgets/stats_sheet.dart';
+import 'package:tesbih_3d/widgets/studio_rail.dart';
+
+const _tr = AppStrings(AppLanguage.tr);
+const _accent = Color(0xFFE4D3B3);
+
+void main() {
+  group('Quick bar', () {
+    testWidgets('shows four entries and routes each tap to its callback',
+        (tester) async {
+      final taps = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ImameQuickBar(
+                strings: _tr,
+                accentColor: _accent,
+                onZikir: () => taps.add('zikir'),
+                onStudio: () => taps.add('studio'),
+                onStats: () => taps.add('stats'),
+                onSettings: () => taps.add('settings'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      for (final label in ['Zikir', 'Atölye', 'İstatistik', 'Ayarlar']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await tester.tap(find.text('Zikir'));
+      await tester.tap(find.text('Atölye'));
+      await tester.tap(find.text('İstatistik'));
+      await tester.tap(find.text('Ayarlar'));
+      expect(taps, ['zikir', 'studio', 'stats', 'settings']);
+    });
+
+    testWidgets('taps on the bar never leak to the counting canvas',
+        (tester) async {
+      var canvasTaps = 0;
+      var settingsTaps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => canvasTaps++,
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: ImameQuickBar(
+                      strings: _tr,
+                      accentColor: _accent,
+                      onZikir: () {},
+                      onStudio: () {},
+                      onStats: () {},
+                      onSettings: () => settingsTaps++,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Ayarlar'));
+      // Gap between the items (bar padding) must be absorbed as well.
+      final barRect = tester.getRect(find.byType(ImameQuickBar));
+      await tester.tapAt(Offset(barRect.left + 2, barRect.center.dy));
+      expect(settingsTaps, 1);
+      expect(canvasTaps, 0);
+
+      await tester.tapAt(const Offset(200, 100));
+      expect(canvasTaps, 1);
+    });
+  });
+
+  group('Counter actions', () {
+    Widget host({
+      bool canUndo = true,
+      bool armed = false,
+      VoidCallback? onUndo,
+      VoidCallback? onReset,
+    }) {
+      return MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              ImameCounterActions(
+                strings: _tr,
+                accentColor: _accent,
+                canUndo: canUndo,
+                canReset: canUndo,
+                resetArmed: armed,
+                onUndo: onUndo ?? () {},
+                onReset: onReset ?? () {},
+              ),
+              ResetArmedHint(
+                strings: _tr,
+                total: 113,
+                visible: armed,
+                accentColor: _accent,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    testWidgets('Geri Al fires once per tap and is inert when disabled',
+        (tester) async {
+      var undo = 0;
+      await tester.pumpWidget(host(onUndo: () => undo++));
+      await tester.tap(find.text('Geri Al'));
+      expect(undo, 1);
+
+      await tester.pumpWidget(host(canUndo: false, onUndo: () => undo++));
+      await tester.tap(find.text('Geri Al'), warnIfMissed: false);
+      expect(undo, 1);
+    });
+
+    testWidgets('Sıfırla shows the confirm label and explanation when armed',
+        (tester) async {
+      var resets = 0;
+      await tester.pumpWidget(host(onReset: () => resets++));
+      expect(find.text('Sıfırla'), findsOneWidget);
+      expect(find.textContaining('sıfırlanacak'), findsNothing);
+      await tester.tap(find.text('Sıfırla'));
+      expect(resets, 1);
+
+      await tester.pumpWidget(host(armed: true, onReset: () => resets++));
+      await tester.pumpAndSettle();
+      expect(find.text('Emin misin?'), findsOneWidget);
+      expect(find.text('Tekrar dokun: 113 sayım sıfırlanacak'), findsOneWidget);
+      expect(
+        const AppStrings(AppLanguage.en).resetArmedHint(7),
+        'Tap again: 7 counts will be reset',
+      );
+    });
+  });
+
+  group('TesbihPhysics.undoOne', () {
+    test('steps back one bead, rolls back rounds and is null at zero', () {
+      final p = TesbihPhysics(beadMode: 33, initialCount: 2, initialRound: 1)
+        ..stepForward();
+      expect(p.count, 3);
+      final ev = p.undoOne();
+      expect(ev?.type, TesbihEventType.undone);
+      expect(p.count, 2);
+
+      final r = TesbihPhysics(beadMode: 33, initialCount: 0, initialRound: 1);
+      expect(r.undoOne(), isNotNull);
+      expect(r.round, 0);
+      expect(r.count, 32);
+
+      final z = TesbihPhysics(beadMode: 33);
+      expect(z.undoOne(), isNull);
+    });
+  });
+
+  group('Studio sheet layout and stats sheet', () {
+    Widget studio({VoidCallback? onGold, VoidCallback? onImame}) {
+      return MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: StudioRail(
+              layout: StudioRailLayout.sheet,
+              width: 375,
+              strings: _tr,
+              currentTheme: TesbihTheme.all.first,
+              beadMode: 33,
+              tasselStyle: TasselStyle.silverKazaz,
+              tasselTip: TasselTip.drop,
+              atmosphere: StudioAtmosphere.museum,
+              backdrop: StudioBackdrop.velvet,
+              cordColor: CordColorOption.auto,
+              cutStyle: BeadCutStyle.auto,
+              inlayEnabled: false,
+              onSelectTheme: (_) {},
+              onSelectBeadMode: (_) {},
+              onSelectTassel: (_, _) {},
+              onSelectCraftVisuals: (_, _, _, _, _) {},
+              onSelectAltinSaltanat: onGold,
+              onOpenImame: onImame,
+              onTabChanged: (_) {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('375 px wide: collections, 6 tabs and cards lay out cleanly',
+        (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      var gold = 0;
+      var imame = 0;
+      await tester.pumpWidget(studio(onGold: () => gold++, onImame: () => imame++));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Özel Koleksiyonlar'), findsOneWidget);
+      expect(find.text('Altın Saltanat'), findsOneWidget);
+      expect(find.text('Erzurum Oniks'), findsOneWidget);
+      for (final t in ['Taş', 'Kesim', 'İp', 'Zemin', 'Işık', 'Püskül']) {
+        expect(find.text(t), findsOneWidget);
+      }
+      // First collection card sits fully inside the 375 px viewport.
+      final card = tester.getRect(find.text('Altın Saltanat'));
+      expect(card.left, greaterThanOrEqualTo(0));
+      expect(card.right, lessThanOrEqualTo(375));
+
+      await tester.tap(find.text('Altın Saltanat'));
+      expect(gold, 1);
+      await tester.tap(find.text('İmame'));
+      expect(imame, 1);
+
+      await tester.tap(find.text('Kesim'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('StatsSheet shows today / 7 days / total / patina',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatsSheet(
+              strings: _tr,
+              theme: TesbihTheme.all.first,
+              dailyCounts: const {},
+              lifetimeCount: 250,
+              patinaEnabled: true,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Bugün'), findsOneWidget);
+      expect(find.text('7 Gün'), findsOneWidget);
+      expect(find.text('250'), findsOneWidget);
+      expect(find.text('%50'), findsOneWidget);
+    });
+  });
+}
