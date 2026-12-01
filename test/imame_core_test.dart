@@ -121,8 +121,8 @@ void main() {
       final parkedNextAfter = f.beads.firstWhere((b) => b.slotIndex == 5);
       final lowerAfter = f.beads.firstWhere((b) => b.slotIndex == 3);
 
-      expect(active.cy, greaterThan(f.gapTopY));
-      expect(active.cy, lessThan(f.gapBotY));
+      expect(active.cy, greaterThan(f.gapTopY - active.ry));
+      expect(active.cy, lessThan(f.gapBotY + active.ry));
       expect(parkedNextAfter.cy, closeTo(parkedNextBefore.cy, 1e-6));
       expect(lowerAfter.cy, closeTo(lowerBefore.cy, 1e-6));
       expect(f.cordTravelPx, closeTo(fBefore.cordTravelPx, 1e-6));

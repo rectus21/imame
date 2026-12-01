@@ -547,7 +547,7 @@ class TesbihPhysics {
     final baseRy = baseRx * ryRatio;
     const microGap = 3.0;
     final stepPx = 2.0 * baseRy + microGap;
-    final gapHeight = math.min(baseRy * 2.55, height * 0.24);
+    final gapHeight = math.min(baseRy * 1.9125, height * 0.18);
     final gapTopY = centerY - gapHeight * 0.5;
     final gapBotY = centerY + gapHeight * 0.5;
 
