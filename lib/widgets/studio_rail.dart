@@ -427,7 +427,6 @@ class _StudioRailState extends State<StudioRail> {
   void _applyFavorite(FavoriteDesign f) {
     setState(() {
       _theme = TesbihTheme.byId(f.themeId);
-      _beadMode = f.beadMode;
       _cut = f.cut;
       _beadSize = f.beadSize;
       _cordColor = f.cordColor;
@@ -679,7 +678,7 @@ class _StudioRailState extends State<StudioRail> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${f.beadMode} · ${f.cordColor.label(lang)}',
+                    f.cordColor.label(lang),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.fade,
@@ -1551,9 +1550,8 @@ class _StudioRailState extends State<StudioRail> {
   }
 
   Widget _buildAltinSaltanatCard(AppLanguage lang) {
-    final active = _theme.id == 'saf_altin' &&
-        _cut == BeadCutStyle.uzunKesim &&
-        _beadMode == 33;
+    final active =
+        _theme.id == 'saf_altin' && _cut == BeadCutStyle.uzunKesim;
     const gold = Color(0xFFD4AF37);
     const goldSoft = Color(0xFFF6DF85);
     return InkWell(
@@ -1562,7 +1560,6 @@ class _StudioRailState extends State<StudioRail> {
         setState(() {
           _theme = goldTheme;
           _cut = BeadCutStyle.uzunKesim;
-          _beadMode = 33;
           _style = TasselStyle.goldSystem;
           _backdrop = StudioBackdrop.emerald;
         });
@@ -1617,8 +1614,8 @@ class _StudioRailState extends State<StudioRail> {
             const SizedBox(height: 2),
             Text(
               lang == AppLanguage.tr
-                  ? 'Saf Altın · Uzun 2.5:1 · 33'
-                  : '24K Gold · Long 2.5:1 · 33',
+                  ? 'Saf Altın · Uzun 2.5:1'
+                  : '24K Gold · Long 2.5:1',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

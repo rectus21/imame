@@ -547,7 +547,6 @@ class _TesbihScreenState extends State<TesbihScreen>
       _tasselStyle = nextTassel;
       _engraving = nextEng;
       _backdrop = nextBackdrop;
-      _physics.setBeadMode(33);
       _physics.setMaterialWeight(TesbihPhysics.materialWeightFor(goldTheme.id));
     });
 
@@ -564,7 +563,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     }
 
     await _storage.saveTheme(goldTheme.id);
-    await _storage.saveBeadMode(33);
     await _storage.saveTassel(nextTassel, _tasselTip);
     await _storage.saveEngraving(nextEng);
     await _storage.saveCraftVisuals(
@@ -597,7 +595,8 @@ class _TesbihScreenState extends State<TesbihScreen>
       _tasselTip = fav.tasselTip;
       _engraving = nextEng;
       _beadSize = fav.beadSize;
-      _physics.setBeadMode(fav.beadMode);
+      // The bead round (33/99) is how the user counts, not part of the look:
+      // applying a favorite must never change the mode or the count.
       _physics.setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
     });
     unawaited(_selectCraftVisuals(
@@ -615,7 +614,6 @@ class _TesbihScreenState extends State<TesbihScreen>
           inlayEnabled: fav.inlay,
         )));
     await _storage.saveTheme(theme.id);
-    await _storage.saveBeadMode(fav.beadMode);
     await _storage.saveTassel(fav.tasselStyle, fav.tasselTip);
     await _storage.saveEngraving(nextEng);
     unawaited(_audio.preloadTheme(theme.id));

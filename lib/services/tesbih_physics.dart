@@ -270,11 +270,17 @@ class TesbihPhysics {
   double patinaProgress({required bool enabled}) =>
       enabled ? (_lifetimeCount / 500.0).clamp(0.0, 1.0) : 0.0;
 
+  /// Switches between the 33 and 99 bead rounds without losing any counted
+  /// beads. The position inside the current round is re-expressed in the new
+  /// round size: going 99 -> 33 turns the surplus into whole 33-rounds (47
+  /// becomes +1 round and count 14), going 33 -> 99 keeps count and round as
+  /// they are (the count always fits). The lifetime total never changes.
   void setBeadMode(int mode) {
     final normalized = mode == 99 ? 99 : 33;
     if (_beadMode == normalized) return;
     _beadMode = normalized;
-    _count = _count.clamp(0, _beadMode - 1);
+    _round = (_round + _count ~/ _beadMode).clamp(0, 99999);
+    _count = _count % _beadMode;
     _dragProgress = 0.0;
     _snapProgress = 0.0;
     _camShift = 0.0;
