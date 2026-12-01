@@ -39,6 +39,13 @@ class TesbihScreen extends StatefulWidget {
   State<TesbihScreen> createState() => _TesbihScreenState();
 }
 
+/// Developer switch: where Geri Al / Sıfırla live. Override for a quick look
+/// with `--dart-define=UNDO_PLACEMENT=under`.
+const UndoResetPlacement kUndoResetPlacement =
+    String.fromEnvironment('UNDO_PLACEMENT') == 'under'
+        ? UndoResetPlacement.underCounter
+        : UndoResetPlacement.leftColumn;
+
 class _TesbihScreenState extends State<TesbihScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final StorageService _storage = StorageService();
@@ -1115,6 +1122,22 @@ class _TesbihScreenState extends State<TesbihScreen>
     final softAccent = ImameSheetTheme.softAccent(t);
     final brightHeaderAccent =
         Color.lerp(softAccent, const Color(0xFFFFF2D6), 0.42)!;
+
+    Widget counterActions(bool underCounter) {
+      final canAct = _physics.count > 0 || _physics.round > 0;
+      return ImameCounterActions(
+        strings: s,
+        accentColor: softAccent,
+        canUndo: canAct,
+        canReset: canAct,
+        resetArmed: _resetArmed,
+        total: _physics.round * _physics.beadMode + _physics.count,
+        hintVisible: !_zenHidden,
+        balloonOnLeft: underCounter,
+        onUndo: _handleUndoTap,
+        onReset: _handleResetTap,
+      );
+    }
     final showIdleHint =
         (_physics.count == 0 && _physics.round == 0) || _showcaseMode;
 
@@ -1439,6 +1462,12 @@ class _TesbihScreenState extends State<TesbihScreen>
                                                 accentColor: softAccent,
                                                 onTap: _toggleSound,
                                               ),
+                                              if (kUndoResetPlacement ==
+                                                  UndoResetPlacement
+                                                      .leftColumn) ...[
+                                                const SizedBox(height: 8),
+                                                counterActions(false),
+                                              ],
                                             ],
                                           ),
                                         ],
@@ -1448,55 +1477,42 @@ class _TesbihScreenState extends State<TesbihScreen>
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              AnimatedOpacity(
-                                opacity: _zenHidden ? 0.38 : 1.0,
-                                duration: const Duration(milliseconds: 340),
-                                child: NefesRing(
-                                  count: _physics.count,
-                                  beadMode: _physics.beadMode,
-                                  round: _physics.round,
-                                  roundUnit: s.roundUnit,
-                                  accentColor: softAccent,
-                                  customProgressText: _dhikr.isCustom
-                                      ? '($totalSessionCount/${_dhikr.targetPerRound})'
-                                      : null,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              AnimatedOpacity(
-                                opacity: topHudOpacity,
-                                duration: const Duration(milliseconds: 280),
-                                child: IgnorePointer(
-                                  ignoring: _zenHidden,
-                                  child: ImameCounterActions(
-                                    strings: s,
-                                    accentColor: softAccent,
-                                    canUndo: _physics.count > 0 ||
-                                        _physics.round > 0,
-                                    canReset: _physics.count > 0 ||
-                                        _physics.round > 0,
-                                    resetArmed: _resetArmed,
-                                    onUndo: _handleUndoTap,
-                                    onReset: _handleResetTap,
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  AnimatedOpacity(
+                                    opacity: _zenHidden ? 0.38 : 1.0,
+                                    duration:
+                                        const Duration(milliseconds: 340),
+                                    child: NefesRing(
+                                      size: 120,
+                                      count: _physics.count,
+                                      beadMode: _physics.beadMode,
+                                      round: _physics.round,
+                                      roundUnit: s.roundUnit,
+                                      accentColor: softAccent,
+                                      customProgressText: _dhikr.isCustom
+                                          ? '($totalSessionCount/${_dhikr.targetPerRound})'
+                                          : null,
+                                    ),
                                   ),
-                                ),
-                              ),
-                              // Wide screens: keep the counter centred, nudged right.
-                              SizedBox(
-                                width: (constraints.maxWidth * 0.44 - 164.5)
-                                    .clamp(0.0, double.infinity),
+                                  if (kUndoResetPlacement ==
+                                      UndoResetPlacement.underCounter) ...[
+                                    const SizedBox(height: 8),
+                                    AnimatedOpacity(
+                                      opacity: topHudOpacity,
+                                      duration:
+                                          const Duration(milliseconds: 280),
+                                      child: IgnorePointer(
+                                        ignoring: _zenHidden,
+                                        child: counterActions(true),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ],
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: ResetArmedHint(
-                              strings: s,
-                              total: _physics.round * _physics.beadMode +
-                                  _physics.count,
-                              visible: _resetArmed && !_zenHidden,
-                              accentColor: brightHeaderAccent,
-                            ),
                           ),
                         ],
                       ),

@@ -93,69 +93,94 @@ void main() {
     });
   });
 
-  group('Counter actions', () {
-    Widget host({
-      bool canUndo = true,
-      bool armed = false,
-      VoidCallback? onUndo,
-      VoidCallback? onReset,
-    }) {
-      return MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              ImameCounterActions(
+  for (final onLeft in [false, true]) {
+    group('Counter actions (${onLeft ? 'balloon left' : 'balloon right'})', () {
+      Widget host({
+        bool canUndo = true,
+        bool armed = false,
+        VoidCallback? onUndo,
+        VoidCallback? onReset,
+      }) {
+        return MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: onLeft ? Alignment.topRight : Alignment.topLeft,
+              child: ImameCounterActions(
                 strings: _tr,
                 accentColor: _accent,
                 canUndo: canUndo,
                 canReset: canUndo,
                 resetArmed: armed,
+                total: 113,
+                balloonOnLeft: onLeft,
                 onUndo: onUndo ?? () {},
                 onReset: onReset ?? () {},
               ),
-              ResetArmedHint(
-                strings: _tr,
-                total: 113,
-                visible: armed,
-                accentColor: _accent,
-              ),
-            ],
+            ),
           ),
-        ),
-      );
-    }
+        );
+      }
 
-    testWidgets('Geri Al fires once per tap and is inert when disabled',
-        (tester) async {
-      var undo = 0;
-      await tester.pumpWidget(host(onUndo: () => undo++));
-      await tester.tap(find.text('Geri Al'));
-      expect(undo, 1);
+      testWidgets('are icons only, with TR labels as tooltips',
+          (tester) async {
+        await tester.pumpWidget(host());
+        expect(find.text('Geri Al'), findsNothing);
+        expect(find.text('Sıfırla'), findsNothing);
+        expect(find.byIcon(Icons.undo_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.restart_alt_rounded), findsOneWidget);
+        expect(find.byTooltip('Geri Al'), findsOneWidget);
+        expect(find.byTooltip('Sıfırla'), findsOneWidget);
+      });
 
-      await tester.pumpWidget(host(canUndo: false, onUndo: () => undo++));
-      await tester.tap(find.text('Geri Al'), warnIfMissed: false);
-      expect(undo, 1);
+      testWidgets('Geri Al fires once per tap and is inert when disabled',
+          (tester) async {
+        var undo = 0;
+        await tester.pumpWidget(host(onUndo: () => undo++));
+        await tester.tap(find.byIcon(Icons.undo_rounded));
+        expect(undo, 1);
+
+        await tester.pumpWidget(host(canUndo: false, onUndo: () => undo++));
+        await tester.tap(find.byIcon(Icons.undo_rounded), warnIfMissed: false);
+        expect(undo, 1);
+      });
+
+      testWidgets('Sıfırla shows the balloon only when armed',
+          (tester) async {
+        var resets = 0;
+        await tester.pumpWidget(host(onReset: () => resets++));
+        double balloonOpacity() => tester
+            .widget<AnimatedOpacity>(find
+                .ancestor(
+                    of: find.textContaining('sıfırlanacak'),
+                    matching: find.byType(AnimatedOpacity))
+                .first)
+            .opacity;
+        expect(balloonOpacity(), 0);
+        await tester.tap(find.byIcon(Icons.restart_alt_rounded));
+        expect(resets, 1);
+
+        await tester.pumpWidget(host(armed: true, onReset: () => resets++));
+        await tester.pumpAndSettle();
+        expect(balloonOpacity(), 1);
+        expect(find.byTooltip('Emin misin?'), findsOneWidget);
+        expect(
+            find.text('Tekrar dokun: 113 sayım sıfırlanacak'), findsOneWidget);
+        // Balloon opens on the requested side of the icon.
+        final icon = tester.getRect(find.byIcon(Icons.restart_alt_rounded));
+        final bubble =
+            tester.getRect(find.textContaining('sıfırlanacak'));
+        if (onLeft) {
+          expect(bubble.right, lessThan(icon.left));
+        } else {
+          expect(bubble.left, greaterThan(icon.right));
+        }
+        expect(
+          const AppStrings(AppLanguage.en).resetArmedHint(7),
+          'Tap again: 7 counts will be reset',
+        );
+      });
     });
-
-    testWidgets('Sıfırla shows the confirm label and explanation when armed',
-        (tester) async {
-      var resets = 0;
-      await tester.pumpWidget(host(onReset: () => resets++));
-      expect(find.text('Sıfırla'), findsOneWidget);
-      expect(find.textContaining('sıfırlanacak'), findsNothing);
-      await tester.tap(find.text('Sıfırla'));
-      expect(resets, 1);
-
-      await tester.pumpWidget(host(armed: true, onReset: () => resets++));
-      await tester.pumpAndSettle();
-      expect(find.text('Emin misin?'), findsOneWidget);
-      expect(find.text('Tekrar dokun: 113 sayım sıfırlanacak'), findsOneWidget);
-      expect(
-        const AppStrings(AppLanguage.en).resetArmedHint(7),
-        'Tap again: 7 counts will be reset',
-      );
-    });
-  });
+  }
 
   group('TesbihPhysics.undoOne', () {
     test('steps back one bead, rolls back rounds and is null at zero', () {
