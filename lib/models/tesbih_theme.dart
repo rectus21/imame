@@ -157,13 +157,6 @@ enum StudioBackdrop {
     labelEn: 'Cognac Leather',
     swatchColor: Color(0xFF330F04),
     shaderIndex: 17.0,
-  ),
-  copperTray(
-    id: 'bakir_tepsi',
-    labelTr: 'Bakır Tepsi',
-    labelEn: 'Hammered Copper',
-    swatchColor: Color(0xFF2C160B),
-    shaderIndex: 18.0,
   );
 
   const StudioBackdrop({

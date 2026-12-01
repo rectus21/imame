@@ -694,7 +694,7 @@ void main() {
       expect(TesbihatStage.forRound(3).stageNumber, 1);
     });
 
-    test('StudioBackdrop exposes all 17 studio surfaces with unique shader indices', () {
+    test('StudioBackdrop exposes all 16 studio surfaces with unique shader indices', () {
       expect(
         StudioBackdrop.values.map((b) => b.id),
         [
@@ -714,14 +714,13 @@ void main() {
           'fecir_gokyuzu',
           'istanbul_gece',
           'deri',
-          'bakir_tepsi',
         ],
       );
       final indices = StudioBackdrop.values.map((b) => b.shaderIndex).toSet();
-      expect(indices.length, 17);
+      expect(indices.length, 16);
       expect(indices, {
         0.0, 1.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, //
-        14.0, 15.0, 16.0, 17.0, 18.0,
+        14.0, 15.0, 16.0, 17.0,
       });
       expect(StudioBackdrop.fromId('marble'), StudioBackdrop.marble);
       expect(StudioBackdrop.fromId('cini'), StudioBackdrop.cini);
@@ -732,6 +731,7 @@ void main() {
       expect(StudioBackdrop.fromId('fecir_gokyuzu'), StudioBackdrop.fajrSky);
       expect(StudioBackdrop.fromId('mihrab'), StudioBackdrop.velvet);
       expect(StudioBackdrop.fromId('unknown'), StudioBackdrop.velvet);
+      expect(StudioBackdrop.fromId('bakir_tepsi'), StudioBackdrop.velvet);
     });
 
     test('CordColorOption exposes 8 braid choices and round-trips safely', () {
@@ -980,7 +980,6 @@ void main() {
         'assets/textures/bg_arduvaz.jpg',
         'assets/textures/bg_istanbul_gece.jpg',
         'assets/textures/bg_deri.jpg',
-        'assets/textures/bg_bakir_tepsi.jpg',
       ]) {
         final f = File(asset);
         expect(f.existsSync(), isTrue, reason: 'Missing backdrop $asset');

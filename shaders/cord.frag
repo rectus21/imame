@@ -124,8 +124,8 @@ void main() {
     bg = uBgTint * (spotPool * 0.65) * vigY;
     surfaceShadowStrength = 0.0;
   } else if (uBackdrop >= 3.5) {
-    // 4..18: photographic backdrop textures (4=768x1376, others 864x1536 sharp)
-    //   10 Ceviz · 11 Mermer · 12 Altın Duman · 13 Kandil · 14 Ahşap Kemer · 15 Arduvaz · 16 İstanbul · 17 Deri · 18 Bakır
+    // 4..17: photographic backdrop textures (4=768x1376, others 864x1536 sharp)
+    //   10 Ceviz · 11 Mermer · 12 Altın Duman · 13 Kandil · 14 Ahşap Kemer · 15 Arduvaz · 16 İstanbul · 17 Deri
     //   4 İznik Çini · 5 Zümrüt Kadife · 6 Lacivert Mermer · 7 Bordo Kadife · 8 Turkuaz Çini · 9 Fecir Gökyüzü
     float gammaK = 1.62;
     float vigBase = 0.74;
@@ -162,7 +162,7 @@ void main() {
         // Altın Duman, Kandil Işığı, İstanbul Gecesi: low-key, glow-driven
         gammaK = 1.18; lightBase = 0.74; tintK = 0.06;
       } else if (uBackdrop >= 16.5) {
-        // Deri, Bakır Tepsi: already darkened in the asset
+        // Deri: already darkened in the asset
         gammaK = 1.45; lightBase = 0.68;
       }
     }

@@ -73,8 +73,6 @@ class ImameEngraver {
         return 'assets/textures/bg_istanbul_gece.jpg';
       case StudioBackdrop.cognacLeather:
         return 'assets/textures/bg_deri.jpg';
-      case StudioBackdrop.copperTray:
-        return 'assets/textures/bg_bakir_tepsi.jpg';
       case StudioBackdrop.velvet:
       case StudioBackdrop.oled:
         return null;
