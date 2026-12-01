@@ -1400,7 +1400,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                                             ),
                                           ),
                                           const SizedBox(height: 10),
-                                          Row(
+                                          Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               _WhisperOrbButton(
@@ -1416,7 +1416,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                                                 accentColor: softAccent,
                                                 onTap: _toggleShowcaseMode,
                                               ),
-                                              const SizedBox(width: 8),
+                                              const SizedBox(height: 8),
                                               _WhisperOrbButton(
                                                 icon: Icons
                                                     .visibility_off_outlined,
@@ -1425,7 +1425,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                                                 accentColor: softAccent,
                                                 onTap: _enterPocketMode,
                                               ),
-                                              const SizedBox(width: 8),
+                                              const SizedBox(height: 8),
                                               _WhisperOrbButton(
                                                 icon: _audio.soundEnabled
                                                     ? Icons.volume_up_outlined
@@ -1479,6 +1479,11 @@ class _TesbihScreenState extends State<TesbihScreen>
                                     onReset: _handleResetTap,
                                   ),
                                 ),
+                              ),
+                              // Wide screens: keep the counter centred, nudged right.
+                              SizedBox(
+                                width: (constraints.maxWidth * 0.44 - 164.5)
+                                    .clamp(0.0, double.infinity),
                               ),
                             ],
                           ),

@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
@@ -38,21 +36,10 @@ class ImameQuickBar extends StatelessWidget {
     // arena, so it can never compete with the items' own tap recognisers.
     return Listener(
       behavior: HitTestBehavior.opaque,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
-            height: 58,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              color: const Color(0xDD050608),
-              border: Border.all(
-                color: accentColor.withValues(alpha: 0.30),
-                width: 0.8,
-              ),
-            ),
+      child: SizedBox(
+        height: 58,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
             child: Row(
               children: [
                 _QuickBarItem(
@@ -85,7 +72,6 @@ class ImameQuickBar extends StatelessWidget {
                 ),
               ],
             ),
-          ),
         ),
       ),
     );
@@ -130,7 +116,12 @@ class _QuickBarItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 20, color: fg.withValues(alpha: selected ? 1 : 0.78)),
+              Icon(
+                icon,
+                size: 20,
+                color: fg.withValues(alpha: selected ? 1 : 0.9),
+                shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 8)],
+              ),
               const SizedBox(height: 2),
               Text(
                 label,
@@ -140,7 +131,8 @@ class _QuickBarItem extends StatelessWidget {
                   fontFamily: 'Marcellus',
                   fontSize: 10.5,
                   letterSpacing: 0.4,
-                  color: fg.withValues(alpha: selected ? 1 : 0.78),
+                  color: fg.withValues(alpha: selected ? 1 : 0.9),
+                  shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 8)],
                 ),
               ),
             ],
