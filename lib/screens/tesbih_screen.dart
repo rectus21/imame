@@ -39,13 +39,6 @@ class TesbihScreen extends StatefulWidget {
   State<TesbihScreen> createState() => _TesbihScreenState();
 }
 
-/// Developer switch: where Geri Al / Sıfırla live. Override for a quick look
-/// with `--dart-define=UNDO_PLACEMENT=under`.
-const UndoResetPlacement kUndoResetPlacement =
-    String.fromEnvironment('UNDO_PLACEMENT') == 'under'
-        ? UndoResetPlacement.underCounter
-        : UndoResetPlacement.leftColumn;
-
 class _TesbihScreenState extends State<TesbihScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final StorageService _storage = StorageService();
@@ -1046,26 +1039,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     }
   }
 
-  void _toggleShowcaseMode() {
-    _revealZenChrome();
-    setState(() {
-      _showcaseMode = !_showcaseMode;
-      _physics.setSpotlightMode(_showcaseMode, sheetOpen: false);
-    });
-  }
-
-  void _toggleSound() {
-    _revealZenChrome();
-    setState(() => _audio.soundEnabled = !_audio.soundEnabled);
-    unawaited(_storage.savePreferences(
-      soundEnabled: _audio.soundEnabled,
-      hapticsEnabled: _audio.hapticsEnabled,
-      tapToCountEnabled: _tapToCount,
-      patinaEnabled: _patinaEnabled,
-      language: _language,
-    ));
-  }
-
   void _handleUndoTap() {
     _revealZenChrome();
     final event = _physics.undoOne();
@@ -1123,7 +1096,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     final brightHeaderAccent =
         Color.lerp(softAccent, const Color(0xFFFFF2D6), 0.42)!;
 
-    Widget counterActions(bool underCounter) {
+    Widget counterActions() {
       final canAct = _physics.count > 0 || _physics.round > 0;
       return ImameCounterActions(
         strings: s,
@@ -1133,7 +1106,6 @@ class _TesbihScreenState extends State<TesbihScreen>
         resetArmed: _resetArmed,
         total: _physics.round * _physics.beadMode + _physics.count,
         hintVisible: !_zenHidden,
-        balloonOnLeft: underCounter,
         onUndo: _handleUndoTap,
         onReset: _handleResetTap,
       );
@@ -1428,20 +1400,6 @@ class _TesbihScreenState extends State<TesbihScreen>
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               _WhisperOrbButton(
-                                                icon: _showcaseMode
-                                                    ? Icons.blur_on
-                                                    : Icons
-                                                        .auto_awesome_outlined,
-                                                size: 34,
-                                                tooltip: _showcaseMode
-                                                    ? s.closeMode
-                                                    : s.full3DMode,
-                                                active: _showcaseMode,
-                                                accentColor: softAccent,
-                                                onTap: _toggleShowcaseMode,
-                                              ),
-                                              const SizedBox(height: 8),
-                                              _WhisperOrbButton(
                                                 icon: Icons
                                                     .visibility_off_outlined,
                                                 size: 34,
@@ -1450,24 +1408,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                                                 onTap: _enterPocketMode,
                                               ),
                                               const SizedBox(height: 8),
-                                              _WhisperOrbButton(
-                                                icon: _audio.soundEnabled
-                                                    ? Icons.volume_up_outlined
-                                                    : Icons
-                                                        .volume_off_outlined,
-                                                size: 34,
-                                                tooltip: _audio.soundEnabled
-                                                    ? s.soundOn
-                                                    : s.soundOff,
-                                                accentColor: softAccent,
-                                                onTap: _toggleSound,
-                                              ),
-                                              if (kUndoResetPlacement ==
-                                                  UndoResetPlacement
-                                                      .leftColumn) ...[
-                                                const SizedBox(height: 8),
-                                                counterActions(false),
-                                              ],
+                                              counterActions(),
                                             ],
                                           ),
                                         ],
@@ -1497,19 +1438,6 @@ class _TesbihScreenState extends State<TesbihScreen>
                                           : null,
                                     ),
                                   ),
-                                  if (kUndoResetPlacement ==
-                                      UndoResetPlacement.underCounter) ...[
-                                    const SizedBox(height: 8),
-                                    AnimatedOpacity(
-                                      opacity: topHudOpacity,
-                                      duration:
-                                          const Duration(milliseconds: 280),
-                                      child: IgnorePointer(
-                                        ignoring: _zenHidden,
-                                        child: counterActions(true),
-                                      ),
-                                    ),
-                                  ],
                                 ],
                               ),
                             ],
@@ -1614,7 +1542,6 @@ class _WhisperOrbButton extends StatelessWidget {
     required this.tooltip,
     required this.accentColor,
     required this.onTap,
-    this.active = false,
   });
 
   final IconData icon;
@@ -1622,12 +1549,10 @@ class _WhisperOrbButton extends StatelessWidget {
   final String tooltip;
   final Color accentColor;
   final VoidCallback onTap;
-  final bool active;
 
   @override
   Widget build(BuildContext context) {
-    final fg =
-        active ? accentColor : const Color(0xFFF3EDE3).withValues(alpha: 0.85);
+    const fg = Color(0xD9F3EDE3);
 
     return Tooltip(
       message: tooltip,
@@ -1642,13 +1567,9 @@ class _WhisperOrbButton extends StatelessWidget {
               height: size,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: active
-                    ? accentColor.withValues(alpha: 0.16)
-                    : const Color(0x780B0D11),
+                color: const Color(0x780B0D11),
                 border: Border.all(
-                  color: active
-                      ? accentColor.withValues(alpha: 0.72)
-                      : Colors.white.withValues(alpha: 0.10),
+                  color: Colors.white.withValues(alpha: 0.10),
                   width: 0.8,
                 ),
               ),

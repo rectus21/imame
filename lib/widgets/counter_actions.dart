@@ -4,10 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 
-/// Where the undo / reset icons live. Switch by changing one constant.
-enum UndoResetPlacement { leftColumn, underCounter }
-
-/// Round "Geri Al" and "Sıfırla" icon buttons, styled like the other HUD orbs
+/// Round "Sıfırla" and "Geri Al" icon buttons, styled like the other HUD orbs
 /// and meant to sit in the left button column.
 ///
 /// Reset keeps its two-step confirmation: the first tap arms it
@@ -26,7 +23,6 @@ class ImameCounterActions extends StatelessWidget {
     this.total = 0,
     this.hintVisible = true,
     this.size = 34,
-    this.balloonOnLeft = false,
   });
 
   final AppStrings strings;
@@ -40,9 +36,6 @@ class ImameCounterActions extends StatelessWidget {
   final bool hintVisible;
   final double size;
 
-  /// Open the reset balloon towards the left (when the icons sit on the right).
-  final bool balloonOnLeft;
-
   static const Color _warn = Color(0xFFE58B6E);
 
   @override
@@ -50,18 +43,8 @@ class ImameCounterActions extends StatelessWidget {
     final s = strings;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment:
-          balloonOnLeft ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _OrbAction(
-          icon: Icons.undo_rounded,
-          label: s.undoButton,
-          size: size,
-          accentColor: accentColor,
-          enabled: canUndo,
-          onTap: onUndo,
-        ),
-        const SizedBox(height: 8),
         Stack(
           clipBehavior: Clip.none,
           children: [
@@ -75,8 +58,7 @@ class ImameCounterActions extends StatelessWidget {
               onTap: onReset,
             ),
             Positioned(
-              left: balloonOnLeft ? null : size + 8,
-              right: balloonOnLeft ? size + 8 : null,
+              left: size + 8,
               top: 0,
               child: IgnorePointer(
                 child: AnimatedOpacity(
@@ -109,6 +91,15 @@ class ImameCounterActions extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        _OrbAction(
+          icon: Icons.undo_rounded,
+          label: s.undoButton,
+          size: size,
+          accentColor: accentColor,
+          enabled: canUndo,
+          onTap: onUndo,
         ),
       ],
     );

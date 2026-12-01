@@ -93,8 +93,8 @@ void main() {
     });
   });
 
-  for (final onLeft in [false, true]) {
-    group('Counter actions (${onLeft ? 'balloon left' : 'balloon right'})', () {
+  {
+    group('Counter actions', () {
       Widget host({
         bool canUndo = true,
         bool armed = false,
@@ -104,7 +104,7 @@ void main() {
         return MaterialApp(
           home: Scaffold(
             body: Align(
-              alignment: onLeft ? Alignment.topRight : Alignment.topLeft,
+              alignment: Alignment.topLeft,
               child: ImameCounterActions(
                 strings: _tr,
                 accentColor: _accent,
@@ -112,7 +112,6 @@ void main() {
                 canReset: canUndo,
                 resetArmed: armed,
                 total: 113,
-                balloonOnLeft: onLeft,
                 onUndo: onUndo ?? () {},
                 onReset: onReset ?? () {},
               ),
@@ -169,11 +168,10 @@ void main() {
         final icon = tester.getRect(find.byIcon(Icons.restart_alt_rounded));
         final bubble =
             tester.getRect(find.textContaining('sıfırlanacak'));
-        if (onLeft) {
-          expect(bubble.right, lessThan(icon.left));
-        } else {
-          expect(bubble.left, greaterThan(icon.right));
-        }
+        expect(bubble.left, greaterThan(icon.right));
+        // Column order: Sıfırla above Geri Al.
+        expect(icon.top,
+            lessThan(tester.getRect(find.byIcon(Icons.undo_rounded)).top));
         expect(
           const AppStrings(AppLanguage.en).resetArmedHint(7),
           'Tap again: 7 counts will be reset',
