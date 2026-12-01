@@ -1,3 +1,5 @@
+import '../services/dhikr_history.dart' show StatsPeriod;
+
 enum AppLanguage {
   tr('tr', 'Türkçe'),
   en('en', 'English');
@@ -171,6 +173,68 @@ class AppStrings {
   String get statsTitle => isTr ? 'ZİKİR & PATİNA ÖZETİ' : 'DHIKR & PATINA STATS';
   String get todayLabel => isTr ? 'Bugün' : 'Today';
   String get sevenDaysLabel => isTr ? '7 Gün' : '7 Days';
+  // Statistics explorer
+  String get periodDay => isTr ? 'Gün' : 'Day';
+  String get periodWeek => isTr ? 'Hafta' : 'Week';
+  String get periodMonth => isTr ? 'Ay' : 'Month';
+  String get prevPeriodTip => isTr ? 'Önceki dönem' : 'Previous period';
+  String get nextPeriodTip => isTr ? 'Sonraki dönem' : 'Next period';
+  String get yesterdayLabel => isTr ? 'Dün' : 'Yesterday';
+  String get thisWeekLabel => isTr ? 'Bu hafta' : 'This week';
+  String get thisMonthLabel => isTr ? 'Bu ay' : 'This month';
+  String get pullsUnit => isTr ? 'çekiş' : 'pulls';
+  String get statsEmpty => isTr
+      ? 'Bu dönemde zikir kaydı yok'
+      : 'No dhikr recorded in this period';
+  String get byDhikrLabel => isTr ? 'ZİKİR DAĞILIMI' : 'BY DHIKR';
+  String get legacyDhikrLabel => isTr
+      ? 'Önceki kayıtlar (zikir belirtilmemiş)'
+      : 'Earlier records (dhikr not tracked)';
+  String vsPrevious(int percent, StatsPeriod p) {
+    final sign = percent > 0 ? '+' : '';
+    final tail = switch (p) {
+      StatsPeriod.day => isTr ? 'düne göre' : 'vs yesterday',
+      StatsPeriod.week => isTr ? 'geçen haftaya göre' : 'vs last week',
+      StatsPeriod.month => isTr ? 'geçen aya göre' : 'vs last month',
+    };
+    return '$sign$percent% $tail';
+  }
+
+  List<String> get monthNames => isTr
+      ? const [
+          'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz',
+          'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+        ]
+      : const [
+          'January', 'February', 'March', 'April', 'May', 'June', 'July',
+          'August', 'September', 'October', 'November', 'December',
+        ];
+  List<String> get monthShort => isTr
+      ? const [
+          'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl',
+          'Eki', 'Kas', 'Ara',
+        ]
+      : const [
+          'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep',
+          'Oct', 'Nov', 'Dec',
+        ];
+  // Monday first
+  List<String> get weekdayShort => isTr
+      ? const ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
+      : const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// 1240 -> "1.240" (tr) / "1,240" (en)
+  String formatNumber(int n) {
+    final sep = isTr ? '.' : ',';
+    final raw = n.abs().toString();
+    final b = StringBuffer();
+    for (var i = 0; i < raw.length; i++) {
+      if (i > 0 && (raw.length - i) % 3 == 0) b.write(sep);
+      b.write(raw[i]);
+    }
+    return n < 0 ? '-$b' : b.toString();
+  }
+
   String get lifetimeLabel => isTr ? 'Toplam' : 'Total';
   String get patinaLevelLabel => isTr ? 'Patina' : 'Patina';
   String lifetimeStats(int count) => isTr

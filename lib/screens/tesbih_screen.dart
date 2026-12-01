@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_strings.dart';
 import '../models/engraving_config.dart';
 import '../models/tesbih_theme.dart';
+import '../services/dhikr_history.dart';
 import '../services/home_widget_service.dart';
 import '../services/imame_engraver.dart';
 import '../services/serial_task_queue.dart';
@@ -70,6 +71,7 @@ class _TesbihScreenState extends State<TesbihScreen>
   bool _tiltLightEnabled = true;
   bool _volumeKeyCountEnabled = true;
   Map<String, int> _dailyCounts = {};
+  DhikrHistory _history = DhikrHistory.empty;
 
   TasbeehShaders? _shaders;
   ui.Image? _stoneImage;
@@ -128,6 +130,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     final roundCount = _physics.round;
     final lifetimeCount = _physics.lifetimeCount;
     final dailyCounts = Map<String, int>.from(_dailyCounts);
+    final history = _history;
     final widgetSnapshot = WidgetSnapshot.fromAppState(
       dhikr: _dhikr,
       beadCount: beadCount,
@@ -145,6 +148,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         roundCount: roundCount,
         lifetimeCount: lifetimeCount,
         dailyCounts: dailyCounts,
+        history: history,
       );
       await _homeWidget.syncSnapshot(widgetSnapshot);
     });
@@ -160,6 +164,13 @@ class _TesbihScreenState extends State<TesbihScreen>
     setState(() {
       _physics.applyExternalDelta(delta);
       _dailyCounts = updatedDaily;
+      _history = _history.record(
+        _dhikr.id,
+        DateTime.now(),
+        amount: delta,
+        titleTr: _dhikr.titleTr,
+        titleEn: _dhikr.titleEn,
+      );
     });
     await _pushWidgetSnapshot();
   }
@@ -183,12 +194,21 @@ class _TesbihScreenState extends State<TesbihScreen>
       )..setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
 
       final bootDailyCounts = Map<String, int>.from(saved.dailyCounts);
+      var bootHistory = saved.history;
       final pendingWidgetDelta = await _homeWidget.consumePendingDelta();
       if (pendingWidgetDelta > 0) {
         _physics.applyExternalDelta(pendingWidgetDelta);
         final key = StorageService.dateKey(DateTime.now());
         bootDailyCounts[key] = (bootDailyCounts[key] ?? 0) + pendingWidgetDelta;
+        bootHistory = bootHistory.record(
+          dhikr.id,
+          DateTime.now(),
+          amount: pendingWidgetDelta,
+          titleTr: dhikr.titleTr,
+          titleEn: dhikr.titleEn,
+        );
         await _storage.saveCounterSnapshot(
+          history: bootHistory,
           beadCount: _physics.count,
           roundCount: _physics.round,
           lifetimeCount: _physics.lifetimeCount,
@@ -230,6 +250,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         _tiltLightEnabled = saved.tiltLightEnabled;
         _volumeKeyCountEnabled = saved.volumeKeyCountEnabled;
         _dailyCounts = bootDailyCounts;
+        _history = bootHistory;
         _shaders = results[0] as TasbeehShaders;
         _stoneImage = results[1] as ui.Image;
         _glyphMaskImage = results[2] as ui.Image;
@@ -369,9 +390,18 @@ class _TesbihScreenState extends State<TesbihScreen>
       updatedDaily[key] = (updatedDaily[key] ?? 0) + 1;
     }
 
+    final nowTs = DateTime.now();
     setState(() {
       _resetArmed = false;
       _dailyCounts = updatedDaily;
+      _history = event.type == TesbihEventType.undone
+          ? _history.undo(_dhikr.id, nowTs)
+          : _history.record(
+              _dhikr.id,
+              nowTs,
+              titleTr: _dhikr.titleTr,
+              titleEn: _dhikr.titleEn,
+            );
     });
 
     _scheduleZenFadeOnStep();
@@ -935,6 +965,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       _tiltLightEnabled = saved.tiltLightEnabled;
       _volumeKeyCountEnabled = saved.volumeKeyCountEnabled;
       _dailyCounts = Map<String, int>.from(saved.dailyCounts);
+      _history = saved.history;
       _resetArmed = false;
     });
 
@@ -981,6 +1012,8 @@ class _TesbihScreenState extends State<TesbihScreen>
         strings: AppStrings(_language),
         theme: _theme,
         dailyCounts: _dailyCounts,
+        history: _history,
+        customDhikrs: _customDhikrs,
         lifetimeCount: _physics.lifetimeCount,
         patinaEnabled: _patinaEnabled,
       ),

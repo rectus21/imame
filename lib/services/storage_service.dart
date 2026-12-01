@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_strings.dart';
 import '../models/engraving_config.dart';
 import '../models/tesbih_theme.dart';
+import 'dhikr_history.dart';
 
 class TesbihSavedState {
   const TesbihSavedState({
@@ -31,6 +32,7 @@ class TesbihSavedState {
     required this.tiltLightEnabled,
     required this.volumeKeyCountEnabled,
     required this.dailyCounts,
+    this.history = DhikrHistory.empty,
   });
 
   final String themeId;
@@ -58,6 +60,7 @@ class TesbihSavedState {
   final bool tiltLightEnabled;
   final bool volumeKeyCountEnabled;
   final Map<String, int> dailyCounts;
+  final DhikrHistory history;
 
   Map<String, dynamic> toBackupJson({DateTime? exportedAt}) => {
         'schemaVersion': 1,
@@ -88,6 +91,7 @@ class TesbihSavedState {
         'tiltLightEnabled': tiltLightEnabled,
         'volumeKeyCountEnabled': volumeKeyCountEnabled,
         'dailyCounts': StorageService.pruneDailyCounts(dailyCounts),
+        'dhikrHistory': history.toJson(),
       };
 
   static TesbihSavedState fromBackupJson(Map<String, dynamic> map) {
@@ -146,6 +150,12 @@ class TesbihSavedState {
       });
     }
 
+    final prunedDaily = StorageService.pruneDailyCounts(dailyMap);
+    // Old backups have no dhikrHistory: seed it from the per-day totals.
+    final history = map['dhikrHistory'] is Map
+        ? DhikrHistory.fromJson(map['dhikrHistory'])
+        : DhikrHistory.migrateFromDaily(prunedDaily);
+
     return TesbihSavedState(
       themeId: TesbihTheme.byId(map['themeId'] as String?).id,
       dhikrId: (map['dhikrId'] as String?) ?? 'tesbihat',
@@ -171,7 +181,8 @@ class TesbihSavedState {
       zenModeEnabled: readBool('zenModeEnabled', true),
       tiltLightEnabled: readBool('tiltLightEnabled', true),
       volumeKeyCountEnabled: readBool('volumeKeyCountEnabled', true),
-      dailyCounts: StorageService.pruneDailyCounts(dailyMap),
+      dailyCounts: prunedDaily,
+      history: history,
     );
   }
 }
@@ -207,6 +218,7 @@ class StorageService {
   static const _kTiltLight = 'imame_tilt_light';
   static const _kVolumeKey = 'imame_volume_key';
   static const _kDailyCounts = 'imame_daily_counts';
+  static const _kDhikrHistory = 'imame_dhikr_history';
 
   static String dateKey(DateTime dt) {
     final y = dt.year.toString().padLeft(4, '0');
@@ -258,6 +270,17 @@ class StorageService {
       } catch (_) {}
     }
 
+    final prunedDaily = pruneDailyCounts(dailyMap);
+    final historyRaw = prefs.getString(_kDhikrHistory);
+    DhikrHistory? history;
+    if (historyRaw != null && historyRaw.isNotEmpty) {
+      try {
+        history = DhikrHistory.fromJson(json.decode(historyRaw));
+      } catch (_) {}
+    }
+    // First launch after the upgrade: seed from the old 14-day totals.
+    history ??= DhikrHistory.migrateFromDaily(prunedDaily);
+
     return TesbihSavedState(
       themeId: prefs.getString(_kThemeId) ?? 'oltu',
       dhikrId: prefs.getString(_kDhikrId) ?? 'tesbihat',
@@ -290,7 +313,8 @@ class StorageService {
       zenModeEnabled: prefs.getBool(_kZenMode) ?? true,
       tiltLightEnabled: prefs.getBool(_kTiltLight) ?? true,
       volumeKeyCountEnabled: prefs.getBool(_kVolumeKey) ?? true,
-      dailyCounts: pruneDailyCounts(dailyMap),
+      dailyCounts: prunedDaily,
+      history: history,
     );
   }
 
@@ -318,15 +342,26 @@ class StorageService {
     required int roundCount,
     required int lifetimeCount,
     required Map<String, int> dailyCounts,
+    DhikrHistory? history,
   }) async {
     final encodedDaily = json.encode(
       pruneDailyCounts(Map<String, int>.from(dailyCounts)),
     );
+    final encodedHistory =
+        history == null ? null : json.encode(history.toJson());
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_kBeadCount, beadCount);
     await prefs.setInt(_kRoundCount, roundCount);
     await prefs.setInt(_kLifetimeCount, lifetimeCount);
     await prefs.setString(_kDailyCounts, encodedDaily);
+    if (encodedHistory != null) {
+      await prefs.setString(_kDhikrHistory, encodedHistory);
+    }
+  }
+
+  Future<void> saveHistory(DhikrHistory history) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kDhikrHistory, json.encode(history.toJson()));
   }
 
   Future<void> saveBeadMode(int mode) async {
@@ -433,6 +468,7 @@ class StorageService {
   Future<void> saveAll(TesbihSavedState state) async {
     await saveCounts(state.beadCount, state.roundCount, state.lifetimeCount);
     await saveDailyCounts(state.dailyCounts);
+    await saveHistory(state.history);
     await saveBeadMode(state.beadMode);
     await saveTheme(state.themeId);
     await saveCraftVisuals(
