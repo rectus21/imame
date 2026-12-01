@@ -43,14 +43,16 @@ void main() {
   vec2 px = FlutterFragCoord().xy;
   vec2 d = (px - uPivot) / max(uScale, 1.0);
 
-  if (abs(d.x) > 0.36 || d.y < -0.05 || d.y > 1.46) {
-    fragColor = vec4(0.0);
-    return;
-  }
-
   float ca = cos(uAngle);
   float sa = sin(uAngle);
   vec2 p = vec2(d.x * ca + d.y * sa, -d.x * sa + d.y * ca);
+
+  // Bounds are tested in the tassel's own (rotated) space so a swinging
+  // tassel is never clipped by an unrotated box.
+  if (abs(p.x) > 0.46 || p.y < -0.05 || p.y > 1.46) {
+    fragColor = vec4(0.0);
+    return;
+  }
   p.x -= uAngle * clamp(p.y - 0.25, 0.0, 1.1) * 0.16;
 
   float y = p.y;

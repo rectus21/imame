@@ -171,6 +171,9 @@ class TesbihPhysics {
   double _spinPhi = 0.0;
   double _spinVelocity = 0.0;
 
+  /// Hard limit of the pendulum swing (about 46 degrees).
+  static const double maxTasselAngle = 0.8;
+
   double _tasselAngle = 0.0;
   double _tasselAngleVel = 0.0;
   double _idlePhase = 0.0;
@@ -291,7 +294,7 @@ class TesbihPhysics {
     if (velocity.abs() > 0.01) {
       _spinVelocity = velocity.clamp(-10.0, 10.0);
     }
-    _tasselAngleVel += (deltaRadians * 2.8).clamp(-1.4, 1.4);
+    _tasselAngleVel += (deltaRadians * 3.4).clamp(-2.4, 2.4);
   }
 
   void setDragProgress(double p) {
@@ -302,7 +305,7 @@ class TesbihPhysics {
   }
 
   void impulseTassel(double angularImpulse) {
-    _tasselAngleVel = (_tasselAngleVel + angularImpulse).clamp(-2.8, 2.8);
+    _tasselAngleVel = (_tasselAngleVel + angularImpulse).clamp(-4.2, 4.2);
   }
 
   TesbihStepEvent? releaseDrag({required double pointerVelocityY}) {
@@ -445,7 +448,8 @@ class TesbihPhysics {
             breezeTorque) /
         _materialWeight;
     _tasselAngleVel += pendAcc * safeDt;
-    _tasselAngle = (_tasselAngle + _tasselAngleVel * safeDt).clamp(-0.48, 0.48);
+    _tasselAngle = (_tasselAngle + _tasselAngleVel * safeDt)
+        .clamp(-maxTasselAngle, maxTasselAngle);
 
     final blend = 1.0 - math.exp(-safeDt * 11.0);
     _imameSpotlight += (_targetSpotlight - _imameSpotlight) * blend;

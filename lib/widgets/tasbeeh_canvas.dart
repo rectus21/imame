@@ -445,12 +445,29 @@ class _TasbeehPainter extends CustomPainter {
         ..setFloat(13, lCol[1])
         ..setFloat(14, lCol[2]);
 
+      // Dynamic rect: bounding box of the tassel's local box (|x| <= 0.46,
+      // -0.05 <= y <= 1.46 in scale units) rotated by the current angle.
+      final ca = math.cos(tassel.angle);
+      final sa = math.sin(tassel.angle);
+      var minX = double.infinity, maxX = -double.infinity;
+      var minY = double.infinity, maxY = -double.infinity;
+      for (final lx in const [-0.46, 0.46]) {
+        for (final ly in const [-0.05, 1.46]) {
+          final dx = lx * ca - ly * sa;
+          final dy = lx * sa + ly * ca;
+          if (dx < minX) minX = dx;
+          if (dx > maxX) maxX = dx;
+          if (dy < minY) minY = dy;
+          if (dy > maxY) maxY = dy;
+        }
+      }
+      final k = tassel.scale;
       canvas.drawRect(
-        Rect.fromLTWH(
-          tassel.pivotX - tassel.scale * 0.65,
-          tassel.pivotY - 12.0,
-          tassel.scale * 1.30,
-          tassel.scale * 1.54,
+        Rect.fromLTRB(
+          tassel.pivotX + minX * k - 2.0,
+          tassel.pivotY + minY * k - 2.0,
+          tassel.pivotX + maxX * k + 2.0,
+          tassel.pivotY + maxY * k + 2.0,
         ),
         tasselLayer.paint,
       );

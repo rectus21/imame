@@ -203,6 +203,22 @@ void main() {
       expect(p.tasselAngle, greaterThan(0.05));
     });
 
+    test('tassel swings wide on fast spin, stays bounded and settles', () {
+      final p = TesbihPhysics(beadMode: 33);
+      var peak = 0.0;
+      for (var i = 0; i < 20; i++) {
+        p.addSpinDelta(0.5);
+        p.tick(0.016);
+        peak = peak < p.tasselAngle.abs() ? p.tasselAngle.abs() : peak;
+      }
+      expect(peak, greaterThan(0.48));
+      expect(peak, lessThanOrEqualTo(TesbihPhysics.maxTasselAngle));
+      for (var i = 0; i < 600; i++) {
+        p.tick(0.016);
+      }
+      expect(p.tasselAngle.abs(), lessThan(0.1));
+    });
+
     test('render dirtiness accumulates from the last painted physics frame', () {
       final p = TesbihPhysics(beadMode: 33);
       p.markPainted();
