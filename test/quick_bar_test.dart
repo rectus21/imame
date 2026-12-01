@@ -234,34 +234,30 @@ void main() {
       );
     }
 
-    testWidgets('375 px wide: collections, 6 tabs and cards lay out cleanly',
+    testWidgets('375 px wide: favorites, 6 tabs and cards lay out cleanly',
         (tester) async {
       tester.view.physicalSize = const Size(375, 812);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
-      var gold = 0;
       var imame = 0;
       var inspect = 0;
       await tester.pumpWidget(studio(
-          onGold: () => gold++,
           onImame: () => imame++,
           onInspect: () => inspect++));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Özel Koleksiyonlar'), findsOneWidget);
-      expect(find.text('Altın Saltanat'), findsOneWidget);
-      expect(find.text('Erzurum Oniks'), findsOneWidget);
+      expect(find.text('Favorilerim'), findsOneWidget);
+      expect(find.text('Özel Koleksiyonlar'), findsNothing);
+      expect(find.text('Favorilere ekle'), findsOneWidget);
       for (final t in ['Taş', 'Kesim', 'İp', 'Zemin', 'Işık', 'Püskül']) {
         expect(find.text(t), findsOneWidget);
       }
-      // First collection card sits fully inside the 375 px viewport.
-      final card = tester.getRect(find.text('Altın Saltanat'));
+      // The add card sits fully inside the 375 px viewport.
+      final card = tester.getRect(find.text('Favorilere ekle'));
       expect(card.left, greaterThanOrEqualTo(0));
       expect(card.right, lessThanOrEqualTo(375));
 
-      await tester.tap(find.text('Altın Saltanat'));
-      expect(gold, 1);
       await tester.tap(find.text('İmame'));
       expect(imame, 1);
       await tester.tap(find.text('Yakından incele'));

@@ -5,9 +5,13 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/engraving_config.dart';
+import '../models/favorite_design.dart';
 import '../models/tesbih_theme.dart';
 import '../services/imame_engraver.dart';
+import 'bead_preview.dart';
+import 'imame_toast.dart';
 import 'sheet_theme.dart';
+import 'tasbeeh_canvas.dart' show cordRgbFor;
 
 enum StudioRailTab { stone, cut, cord, backdrop, light, tassel }
 
@@ -46,6 +50,11 @@ class StudioRail extends StatefulWidget {
     this.onOpenImame,
     this.onInspectClosely,
     this.sheetHeight,
+    this.previews,
+    this.favorites = const [],
+    this.engravingMetal = EngravingMetal.gold24k,
+    this.onFavoritesChanged,
+    this.onApplyFavorite,
   });
 
   final double width;
@@ -85,6 +94,13 @@ class StudioRail extends StatefulWidget {
   /// Sheet layout only; defaults to 54% of the screen height.
   final double? sheetHeight;
 
+  /// Real-shader preview renderer (null in tests: placeholders are shown).
+  final BeadPreviewCache? previews;
+  final List<FavoriteDesign> favorites;
+  final EngravingMetal engravingMetal;
+  final ValueChanged<List<FavoriteDesign>>? onFavoritesChanged;
+  final ValueChanged<FavoriteDesign>? onApplyFavorite;
+
   @override
   State<StudioRail> createState() => _StudioRailState();
 }
@@ -102,6 +118,8 @@ class _StudioRailState extends State<StudioRail> {
   late BeadSizeOption _beadSize;
   late bool _inlay;
   late ImameShape _imameShape;
+  late EngravingMetal _metal;
+  late List<FavoriteDesign> _favorites;
 
   @override
   void initState() {
@@ -122,7 +140,9 @@ class _StudioRailState extends State<StudioRail> {
         oldWidget.cutStyle != widget.cutStyle ||
         oldWidget.beadSize != widget.beadSize ||
         oldWidget.inlayEnabled != widget.inlayEnabled ||
-        oldWidget.imameShape != widget.imameShape) {
+        oldWidget.imameShape != widget.imameShape ||
+        oldWidget.engravingMetal != widget.engravingMetal ||
+        oldWidget.favorites != widget.favorites) {
       _syncFromWidget();
     }
   }
@@ -139,6 +159,8 @@ class _StudioRailState extends State<StudioRail> {
     _beadSize = widget.beadSize;
     _inlay = widget.inlayEnabled;
     _imameShape = widget.imameShape;
+    _metal = widget.engravingMetal;
+    _favorites = widget.favorites;
   }
 
   void _emitCraft() {
@@ -301,134 +323,348 @@ class _StudioRailState extends State<StudioRail> {
   // Half-height sheet layout (quick bar "Atölye")
   // ---------------------------------------------------------------------------
 
-  static const List<_CollectionSpec> _collections = <_CollectionSpec>[
-    _CollectionSpec(
-      id: 'altin_saltanat',
-      nameTr: 'Altın Saltanat',
-      nameEn: 'Golden Reign',
-      subTr: 'Saf Altın · 33',
-      subEn: '24K Gold · 33',
-      colors: [Color(0xFFFBE8A0), Color(0xFFB98414), Color(0xFF5E3C04)],
-      ring: Color(0xFFF3D77A),
-      long: true,
-    ),
-    _CollectionSpec(
-      id: 'oltu',
-      nameTr: 'Erzurum Oniks',
-      nameEn: 'Erzurum Onyx',
-      subTr: 'Oltu · 925 gümüş',
-      subEn: 'Jet · 925 silver',
-      colors: [Color(0xFF4A505C), Color(0xFF14161B), Color(0xFF050506)],
-    ),
-    _CollectionSpec(
-      id: 'bal_kehribar',
-      nameTr: 'Bal Kehribar',
-      nameEn: 'Honey Amber',
-      subTr: 'Şeffaf kehribar',
-      subEn: 'Clear amber',
-      colors: [Color(0xFFFFE27A), Color(0xFFD9820A), Color(0xFF7A3A02)],
-      ring: Color(0xFFE2B24A),
-    ),
-    _CollectionSpec(
-      id: 'yesim',
-      nameTr: 'Zümrüt Yeşim',
-      nameEn: 'Emerald Jade',
-      subTr: 'Yeşim taşı',
-      subEn: 'Jade stone',
-      colors: [Color(0xFF59C58C), Color(0xFF1F7048), Color(0xFF0A2E1D)],
-      ring: Color(0xFFD6C27A),
-    ),
-    _CollectionSpec(
-      id: 'lapis',
-      nameTr: 'Lapis Lazuli',
-      nameEn: 'Lapis Lazuli',
-      subTr: 'Derin mavi',
-      subEn: 'Deep blue',
-      colors: [Color(0xFF4F7BE0), Color(0xFF173F9A), Color(0xFF081644)],
-      ring: Color(0xFFE0C877),
-    ),
-  ];
+  // ---------------------------------------------------------------------------
+  // Favorites ("Favorilerim")
+  // ---------------------------------------------------------------------------
 
-  bool _collectionActive(_CollectionSpec c) {
-    if (c.id == 'altin_saltanat') {
-      return _theme.id == 'saf_altin' &&
-          _cut == BeadCutStyle.uzunKesim &&
-          _beadMode == 33;
-    }
-    return _theme.id == c.id;
+  static const double _favCardW = 148.0;
+  static const double _favCardH = 194.0;
+
+  FavoriteDesign _currentDesign(AppLanguage lang) => FavoriteDesign(
+        id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+        name: FavoriteDesign.defaultName(_theme.id, _cut, lang),
+        themeId: _theme.id,
+        beadMode: _beadMode,
+        cut: _cut,
+        beadSize: _beadSize,
+        cordColor: _cordColor,
+        inlay: _inlay,
+        imameShape: _imameShape,
+        metal: _metal,
+        tasselStyle: _style,
+        tasselTip: _tip,
+        backdrop: _backdrop,
+        atmosphere: _atmosphere,
+      );
+
+  bool _favoriteActive(FavoriteDesign f) => f.sameLook(_currentDesign(AppLanguage.tr));
+
+  Future<String?> _askName(AppStrings s, String title, String initial) {
+    final controller = TextEditingController(text: initial);
+    controller.selection =
+        TextSelection(baseOffset: 0, extentOffset: initial.length);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF14171C),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontFamily: 'Marcellus',
+            fontSize: 17,
+            color: ImameSheetTheme.ivoryInk,
+          ),
+        ),
+        content: TextField(
+          key: const ValueKey('favorite-name-field'),
+          controller: controller,
+          autofocus: true,
+          maxLength: FavoriteDesigns.maxNameLength,
+          style: const TextStyle(
+            fontFamily: 'CormorantGaramond',
+            fontSize: 18,
+            color: ImameSheetTheme.ivoryInk,
+          ),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(s.favoritesCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: Text(s.favoritesSave),
+          ),
+        ],
+      ),
+    );
   }
 
-  void _selectCollection(_CollectionSpec c) {
-    if (c.id == 'altin_saltanat') {
-      final goldTheme = TesbihTheme.byId('saf_altin');
-      setState(() {
-        _theme = goldTheme;
-        _cut = BeadCutStyle.uzunKesim;
-        _beadMode = 33;
-        _style = TasselStyle.goldSystem;
-        _backdrop = StudioBackdrop.emerald;
-      });
-      widget.onSelectAltinSaltanat?.call();
+  Future<void> _addFavorite(AppStrings s, Color accent) async {
+    var fav = _currentDesign(s.lang);
+    if (_favorites.any((e) => e.sameLook(fav))) {
+      _favToast(s.favoritesDuplicate, accent, Icons.info_outline_rounded);
       return;
     }
-    final theme = TesbihTheme.byId(c.id);
-    setState(() {
-      _theme = theme;
-      _style = theme.defaultTasselStyle;
-    });
-    widget.onSelectTheme(theme);
+    if (_favorites.length >= FavoriteDesigns.maxCount) {
+      _favToast(s.favoritesFull(FavoriteDesigns.maxCount), accent,
+          Icons.info_outline_rounded);
+      return;
+    }
+    final typed = await _askName(s, s.favoritesNameTitle, fav.name);
+    if (typed == null || !mounted) return;
+    fav = fav.copyWith(name: FavoriteDesigns.cleanName(typed, fav.name));
+    final (next, result) = FavoriteDesigns.add(_favorites, fav);
+    switch (result) {
+      case FavoriteAddResult.added:
+        setState(() => _favorites = next);
+        widget.onFavoritesChanged?.call(next);
+        _favToast(s.favoritesAdded, accent, Icons.favorite_rounded);
+      case FavoriteAddResult.duplicate:
+        _favToast(s.favoritesDuplicate, accent, Icons.info_outline_rounded);
+      case FavoriteAddResult.full:
+        _favToast(s.favoritesFull(FavoriteDesigns.maxCount), accent,
+            Icons.info_outline_rounded);
+    }
   }
 
-  Widget _buildCollectionCard(_CollectionSpec c, AppLanguage lang, Color accent,
-      double width) {
-    final active = _collectionActive(c);
-    final gold = c.ring;
+  void _favToast(String msg, Color accent, IconData icon) {
+    if (!mounted) return;
+    ImameToast.show(context, message: msg, accentColor: accent, icon: icon);
+  }
+
+  void _applyFavorite(FavoriteDesign f) {
+    setState(() {
+      _theme = TesbihTheme.byId(f.themeId);
+      _beadMode = f.beadMode;
+      _cut = f.cut;
+      _beadSize = f.beadSize;
+      _cordColor = f.cordColor;
+      _inlay = f.inlay;
+      _imameShape = f.imameShape;
+      _metal = f.metal;
+      _style = f.tasselStyle;
+      _tip = f.tasselTip;
+      _backdrop = f.backdrop;
+      _atmosphere = f.atmosphere;
+    });
+    widget.onApplyFavorite?.call(f);
+  }
+
+  Future<void> _openFavoriteMenu(
+      FavoriteDesign f, AppStrings s, Color accent) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: const Color(0xFF14171C),
+        title: Text(
+          f.name,
+          style: const TextStyle(
+            fontFamily: 'Marcellus',
+            fontSize: 16,
+            color: ImameSheetTheme.ivoryInk,
+          ),
+        ),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(ctx).pop('rename'),
+            child: Row(children: [
+              Icon(Icons.edit_outlined, size: 18, color: accent),
+              const SizedBox(width: 12),
+              Expanded(child: Text(s.favoritesRename)),
+            ]),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(ctx).pop('remove'),
+            child: Row(children: [
+              const Icon(Icons.favorite_border_rounded,
+                  size: 18, color: Color(0xFFE5877A)),
+              const SizedBox(width: 12),
+              Expanded(child: Text(s.favoritesRemove)),
+            ]),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'remove') {
+      await _confirmDeleteFavorite(f, s, accent);
+    } else {
+      final typed = await _askName(s, s.favoritesRename, f.name);
+      if (typed == null || !mounted) return;
+      final next = FavoriteDesigns.rename(_favorites, f.id, typed);
+      setState(() => _favorites = next);
+      widget.onFavoritesChanged?.call(next);
+    }
+  }
+
+  Future<void> _confirmDeleteFavorite(
+      FavoriteDesign f, AppStrings s, Color accent) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF14171C),
+        title: Text(
+          s.favoritesDeleteTitle,
+          style: const TextStyle(
+            fontFamily: 'Marcellus',
+            fontSize: 17,
+            color: ImameSheetTheme.ivoryInk,
+          ),
+        ),
+        content: Text(
+          f.name,
+          style: const TextStyle(
+            fontFamily: 'CormorantGaramond',
+            fontSize: 16,
+            color: ImameSheetTheme.mutedInk,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(s.favoritesCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              s.favoritesDelete,
+              style: const TextStyle(color: Color(0xFFE5877A)),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final next = FavoriteDesigns.remove(_favorites, f.id);
+    setState(() => _favorites = next);
+    widget.onFavoritesChanged?.call(next);
+  }
+
+  BoxDecoration _favCardDecoration({
+    required bool active,
+    required Color accent,
+    Color tint = const Color(0xFF1A1E26),
+  }) {
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color.lerp(tint, Colors.black, 0.45)!,
+          const Color(0xFF07090C),
+        ],
+      ),
+      border: Border.all(
+        color: active ? accent : Colors.white.withValues(alpha: 0.14),
+        width: active ? 1.6 : 0.9,
+      ),
+      boxShadow: active
+          ? [BoxShadow(color: accent.withValues(alpha: 0.28), blurRadius: 14)]
+          : null,
+    );
+  }
+
+  Widget _buildAddFavoriteCard(AppStrings s, Color accent) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _selectCollection(c),
+      onTap: () => _addFavorite(s, accent),
+      child: Container(
+        width: _favCardW,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          color: accent.withValues(alpha: 0.06),
+          border: Border.all(color: accent.withValues(alpha: 0.55)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: accent.withValues(alpha: 0.7)),
+              ),
+              child: Icon(Icons.favorite_border_rounded,
+                  size: 22, color: accent),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              s.favoritesAdd,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: const TextStyle(
+                fontFamily: 'Marcellus',
+                fontSize: 13,
+                color: ImameSheetTheme.ivoryInk,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              s.favoritesHint,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              style: const TextStyle(
+                fontFamily: 'CormorantGaramond',
+                fontSize: 12,
+                height: 1.1,
+                color: ImameSheetTheme.mutedInk,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFavoriteCard(
+      FavoriteDesign f, AppStrings s, Color accent, double width) {
+    final active = _favoriteActive(f);
+    final theme = TesbihTheme.byId(f.themeId);
+    final lang = s.lang;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _applyFavorite(f),
+      onLongPress: () => _openFavoriteMenu(f, s, accent),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         width: width,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.lerp(c.colors[1], Colors.black, 0.55)!,
-              const Color(0xFF07090C),
-            ],
-          ),
-          border: Border.all(
-            color: active ? gold : Colors.white.withValues(alpha: 0.14),
-            width: active ? 1.6 : 0.9,
-          ),
-          boxShadow: active
-              ? [BoxShadow(color: gold.withValues(alpha: 0.28), blurRadius: 14)]
-              : null,
+        decoration: _favCardDecoration(
+          active: active,
+          accent: accent,
+          tint: theme.swatchGradient.first,
         ),
-        child: Column(
+        child: Stack(
+          children: [
+            Positioned.fill(child: Column(
           children: [
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 10, 8, 2),
-                child: CustomPaint(
-                  size: Size.infinite,
-                  painter: _StrandPreviewPainter(
-                    colors: c.colors,
-                    ring: c.ring,
-                    long: c.long,
-                  ),
+              child: ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(17)),
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    final previews = widget.previews;
+                    if (previews == null) return const SizedBox.expand();
+                    return BeadPreview(
+                      cache: previews,
+                      spec: BeadPreviewSpec.strand(
+                        themeId: f.themeId,
+                        cut: f.cut,
+                        cordRgb: cordRgbFor(f.cordColor, f.tasselStyle),
+                        metal: f.metal,
+                        inlay: f.inlay,
+                        size: Size(
+                          c.maxWidth.floorToDouble(),
+                          c.maxHeight.floorToDouble(),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    lang == AppLanguage.tr ? c.nameTr : c.nameEn,
+                    f.name,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.fade,
@@ -443,7 +679,7 @@ class _StudioRailState extends State<StudioRail> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    lang == AppLanguage.tr ? c.subTr : c.subEn,
+                    '${f.beadMode} · ${f.cordColor.label(lang)}',
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.fade,
@@ -458,13 +694,36 @@ class _StudioRailState extends State<StudioRail> {
               ),
             ),
           ],
+        )),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: Tooltip(
+                message: s.favoritesMenuTooltip,
+                child: InkResponse(
+                  key: ValueKey('favorite-menu-${f.id}'),
+                  onTap: () => _openFavoriteMenu(f, s, accent),
+                  radius: 20,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withValues(alpha: 0.45),
+                    ),
+                    child: const Icon(Icons.more_horiz_rounded,
+                        size: 18, color: ImameSheetTheme.ivoryInk),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildCollectionStrip(AppStrings s, AppLanguage lang, Color accent) {
-    const cardW = 148.0;
+  Widget _buildFavoritesStrip(AppStrings s, Color accent) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -472,10 +731,10 @@ class _StudioRailState extends State<StudioRail> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(
             children: [
-              Icon(Icons.diamond_outlined, size: 16, color: accent),
+              Icon(Icons.favorite_rounded, size: 16, color: accent),
               const SizedBox(width: 8),
               Text(
-                s.collectionsTitle,
+                s.favoritesTitle,
                 style: const TextStyle(
                   fontFamily: 'Marcellus',
                   fontSize: 13,
@@ -487,14 +746,15 @@ class _StudioRailState extends State<StudioRail> {
           ),
         ),
         SizedBox(
-          height: 168,
+          height: _favCardH,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _collections.length,
+            itemCount: _favorites.length + 1,
             separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (_, i) =>
-                _buildCollectionCard(_collections[i], lang, accent, cardW),
+            itemBuilder: (_, i) => i == 0
+                ? _buildAddFavoriteCard(s, accent)
+                : _buildFavoriteCard(_favorites[i - 1], s, accent, _favCardW),
           ),
         ),
       ],
@@ -711,7 +971,7 @@ class _StudioRailState extends State<StudioRail> {
                 return ListView(
                   padding: const EdgeInsets.only(bottom: 22),
                   children: [
-                    _buildCollectionStrip(s, lang, accent),
+                    _buildFavoritesStrip(s, accent),
                     const SizedBox(height: 14),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: hPad),
@@ -1186,17 +1446,7 @@ class _StudioRailState extends State<StudioRail> {
       label: theme.name(lang),
       selected: selected,
       accent: theme.inkAccent,
-      disc: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            center: const Alignment(-0.35, -0.35),
-            colors: theme.swatchGradient,
-          ),
-        ),
-      ),
+      disc: _buildStoneSwatch(theme),
       onTap: () {
         setState(() {
           _theme = theme;
@@ -1204,6 +1454,39 @@ class _StudioRailState extends State<StudioRail> {
         });
         widget.onSelectTheme(theme);
       },
+    );
+  }
+
+  Widget _buildStoneSwatch(TesbihTheme theme) {
+    final flat = Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          center: const Alignment(-0.35, -0.35),
+          colors: theme.swatchGradient,
+        ),
+      ),
+    );
+    final previews = widget.previews;
+    if (previews == null) return flat;
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [Color(0xFF1B1E24), Color(0xFF090A0D)],
+        ),
+      ),
+      child: BeadPreview(
+        cache: previews,
+        spec: BeadPreviewSpec.swatch(
+          themeId: theme.id,
+          size: const Size(44, 44),
+        ),
+      ),
     );
   }
 
@@ -1489,112 +1772,4 @@ class _RailOnly extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => child;
-}
-
-class _CollectionSpec {
-  const _CollectionSpec({
-    required this.id,
-    required this.nameTr,
-    required this.nameEn,
-    required this.subTr,
-    required this.subEn,
-    required this.colors,
-    this.ring = const Color(0xFFD9DEE6),
-    this.long = false,
-  });
-
-  final String id;
-  final String nameTr;
-  final String nameEn;
-  final String subTr;
-  final String subEn;
-  final List<Color> colors;
-  final Color ring;
-  final bool long;
-}
-
-/// Procedural preview of a short strand: three beads, metal rings and a cord.
-class _StrandPreviewPainter extends CustomPainter {
-  _StrandPreviewPainter({
-    required this.colors,
-    required this.ring,
-    required this.long,
-  });
-
-  final List<Color> colors;
-  final Color ring;
-  final bool long;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    final beadW = long ? size.width * 0.34 : size.width * 0.50;
-    final beadH = long ? size.height * 0.29 : size.height * 0.27;
-    final gap = size.height * 0.035;
-    const count = 3;
-    final total = count * beadH + (count - 1) * gap;
-    var y = (size.height - total) / 2;
-
-    canvas.drawLine(
-      Offset(cx, 0),
-      Offset(cx, size.height),
-      Paint()
-        ..color = ring.withValues(alpha: 0.35)
-        ..strokeWidth = 1.2,
-    );
-
-    for (var i = 0; i < count; i++) {
-      final rect = Rect.fromLTWH(cx - beadW / 2, y, beadW, beadH);
-      final rrect = RRect.fromRectAndRadius(
-        rect,
-        Radius.circular(long ? beadW * 0.28 : beadW * 0.5),
-      );
-      canvas.drawShadow(Path()..addRRect(rrect), Colors.black, 4, true);
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.45, -0.5),
-            radius: 1.0,
-            colors: colors,
-          ).createShader(rect),
-      );
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8
-          ..color = Colors.white.withValues(alpha: 0.18),
-      );
-      // specular glint
-      canvas.drawOval(
-        Rect.fromLTWH(
-          rect.left + beadW * 0.18,
-          rect.top + beadH * 0.12,
-          beadW * 0.22,
-          beadH * 0.20,
-        ),
-        Paint()..color = Colors.white.withValues(alpha: 0.32),
-      );
-      if (i < count - 1) {
-        final ringY = y + beadH + gap / 2;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: Offset(cx, ringY),
-              width: beadW * 0.78,
-              height: math.max(3.0, gap * 1.3),
-            ),
-            const Radius.circular(2),
-          ),
-          Paint()..color = ring,
-        );
-      }
-      y += beadH + gap;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _StrandPreviewPainter old) =>
-      old.colors != colors || old.ring != ring || old.long != long;
 }

@@ -22,6 +22,67 @@ double beadSeedFor(int slotIndex) {
   return x - x.floorToDouble();
 }
 
+/// Shader material index of a stone theme (shared with the bead previews).
+double beadMaterialIdFor(String themeId) {
+  switch (themeId) {
+    case 'oltu':
+      return 0.0;
+    case 'yesim':
+      return 2.0;
+    case 'bal_kehribar':
+      return 3.0;
+    case 'damla_kehribar':
+      return 4.0;
+    case 'kuka':
+      return 5.0;
+    case 'lapis':
+      return 6.0;
+    case 'akik':
+      return 7.0;
+    case 'firuze':
+      return 8.0;
+    case 'kaplan_gozu':
+      return 9.0;
+    case 'sedef':
+      return 10.0;
+    case 'ametist':
+      return 11.0;
+    case 'pelesenk':
+      return 12.0;
+    case 'visne_kehribar':
+      return 13.0;
+    case 'malakit':
+      return 14.0;
+    case 'gumus':
+      return 15.0;
+    case 'saf_altin':
+      return 16.0;
+    case 'kehribar':
+    default:
+      return 1.0;
+  }
+}
+
+/// Cord colour: the explicit choice or the tassel style default.
+List<double> cordRgbFor(CordColorOption cordColor, TasselStyle tasselStyle) {
+  final overrideRgb = cordColor.rgb;
+  if (overrideRgb != null) return overrideRgb;
+  switch (tasselStyle) {
+    case TasselStyle.goldSystem:
+      return const [0.46, 0.36, 0.16];
+    case TasselStyle.silk:
+    case TasselStyle.ipekKamci:
+    case TasselStyle.boncuklu:
+      return const [0.16, 0.16, 0.18];
+    case TasselStyle.sirma:
+      return const [0.46, 0.36, 0.16];
+    case TasselStyle.engravedMetal:
+      return const [0.44, 0.42, 0.38];
+    case TasselStyle.silverKazaz:
+      return const [0.40, 0.42, 0.46];
+  }
+}
+
 class TasbeehShaders {
   TasbeehShaders({
     required this.cordProgram,
@@ -208,45 +269,7 @@ class _TasbeehPainter extends CustomPainter {
   final ui.Image glyphMaskImage;
   final ui.Image? backdropImage;
 
-  double get _materialId {
-    switch (theme.id) {
-      case 'oltu':
-        return 0.0;
-      case 'yesim':
-        return 2.0;
-      case 'bal_kehribar':
-        return 3.0;
-      case 'damla_kehribar':
-        return 4.0;
-      case 'kuka':
-        return 5.0;
-      case 'lapis':
-        return 6.0;
-      case 'akik':
-        return 7.0;
-      case 'firuze':
-        return 8.0;
-      case 'kaplan_gozu':
-        return 9.0;
-      case 'sedef':
-        return 10.0;
-      case 'ametist':
-        return 11.0;
-      case 'pelesenk':
-        return 12.0;
-      case 'visne_kehribar':
-        return 13.0;
-      case 'malakit':
-        return 14.0;
-      case 'gumus':
-        return 15.0;
-      case 'saf_altin':
-        return 16.0;
-      case 'kehribar':
-      default:
-        return 1.0;
-    }
-  }
+  double get _materialId => beadMaterialIdFor(theme.id);
 
   List<double> _lerpRgb01(List<int> a, List<int> b, double t) => [
         (a[0] + (b[0] - a[0]) * t) / 255.0,
@@ -254,24 +277,7 @@ class _TasbeehPainter extends CustomPainter {
         (a[2] + (b[2] - a[2]) * t) / 255.0,
       ];
 
-  List<double> get _cordRgb {
-    final overrideRgb = cordColor.rgb;
-    if (overrideRgb != null) return overrideRgb;
-    switch (tasselStyle) {
-      case TasselStyle.goldSystem:
-        return const [0.46, 0.36, 0.16];
-      case TasselStyle.silk:
-      case TasselStyle.ipekKamci:
-      case TasselStyle.boncuklu:
-        return const [0.16, 0.16, 0.18];
-      case TasselStyle.sirma:
-        return const [0.46, 0.36, 0.16];
-      case TasselStyle.engravedMetal:
-        return const [0.44, 0.42, 0.38];
-      case TasselStyle.silverKazaz:
-        return const [0.40, 0.42, 0.46];
-    }
-  }
+  List<double> get _cordRgb => cordRgbFor(cordColor, tasselStyle);
 
   /// Silk tassel colour: follows the chosen cord colour; with the automatic
   /// cord it falls back to the deep burgundy swatch rather than near-black.

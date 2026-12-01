@@ -71,8 +71,29 @@ class AppStrings {
   String get studioSheetSubtitle => isTr
       ? 'Tesbihinizi zevkinize göre tasarlayın.'
       : 'Design your tasbeeh to your taste.';
-  String get collectionsTitle =>
-      isTr ? 'Özel Koleksiyonlar' : 'Featured Collections';
+  String get favoritesTitle => isTr ? 'Favorilerim' : 'My Favorites';
+  String get favoritesAdd => isTr ? 'Favorilere ekle' : 'Add to favorites';
+  String get favoritesHint =>
+      isTr ? 'Beğendiğin tasarımı kaydet' : 'Save a design you like';
+  String get favoritesAdded =>
+      isTr ? 'Favorilere eklendi' : 'Added to favorites';
+  String get favoritesDuplicate => isTr
+      ? 'Bu tasarım zaten favorilerinde'
+      : 'This design is already a favorite';
+  String favoritesFull(int max) => isTr
+      ? 'Favori sınırına ulaştın ($max)'
+      : 'Favorites limit reached ($max)';
+  String get favoritesDeleteTitle =>
+      isTr ? 'Favoriden çıkarılsın mı?' : 'Remove from favorites?';
+  String get favoritesDelete => isTr ? 'Çıkar' : 'Remove';
+  String get favoritesRemove =>
+      isTr ? 'Favoriden çıkar' : 'Remove from favorites';
+  String get favoritesRename => isTr ? 'Yeniden adlandır' : 'Rename';
+  String get favoritesNameTitle =>
+      isTr ? 'Favoriye ad ver' : 'Name this favorite';
+  String get favoritesSave => isTr ? 'Kaydet' : 'Save';
+  String get favoritesMenuTooltip => isTr ? 'Seçenekler' : 'Options';
+  String get favoritesCancel => isTr ? 'Vazgeç' : 'Cancel';
   String get statsSheetTitle => isTr ? 'İSTATİSTİK' : 'STATISTICS';
 
   String get themePickerClose => isTr ? 'Kapat' : 'Close';

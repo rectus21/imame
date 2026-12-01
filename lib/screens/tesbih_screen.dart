@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/engraving_config.dart';
+import '../models/favorite_design.dart';
 import '../models/tesbih_theme.dart';
 import '../services/dhikr_history.dart';
 import '../services/home_widget_service.dart';
@@ -16,6 +17,7 @@ import '../services/sound_haptic_service.dart';
 import '../services/storage_service.dart';
 import '../services/tesbih_physics.dart';
 import '../services/tilt_service.dart';
+import '../widgets/bead_preview.dart';
 import '../widgets/counter_actions.dart';
 import '../widgets/dhikr_picker_sheet.dart';
 import '../widgets/engraving_sheet.dart';
@@ -74,6 +76,8 @@ class _TesbihScreenState extends State<TesbihScreen>
   DhikrHistory _history = DhikrHistory.empty;
 
   TasbeehShaders? _shaders;
+  BeadPreviewCache? _previews;
+  List<FavoriteDesign> _favorites = const [];
   ui.Image? _stoneImage;
   ui.Image? _glyphMaskImage;
   ui.Image? _backdropImage;
@@ -252,6 +256,9 @@ class _TesbihScreenState extends State<TesbihScreen>
         _dailyCounts = bootDailyCounts;
         _history = bootHistory;
         _shaders = results[0] as TasbeehShaders;
+        _previews =
+            BeadPreviewCache(shaders: _shaders!, engraver: _engraver);
+        _favorites = saved.favorites;
         _stoneImage = results[1] as ui.Image;
         _glyphMaskImage = results[2] as ui.Image;
         _backdropImage = results[3] as ui.Image?;
@@ -298,6 +305,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     _zenIdleTimer?.cancel();
     _zenWakeTimer?.cancel();
     _ticker?.dispose();
+    _previews?.dispose();
     _shaders?.dispose();
     _paintTick.dispose();
     _focusNode.dispose();
@@ -578,6 +586,43 @@ class _TesbihScreenState extends State<TesbihScreen>
     }
   }
 
+  /// Applies a saved favorite look in one go and persists it.
+  Future<void> _applyFavorite(FavoriteDesign fav) async {
+    final theme = TesbihTheme.byId(fav.themeId);
+    final nextEng =
+        _engraving.copyWith(metal: fav.metal, shape: fav.imameShape);
+    setState(() {
+      _theme = theme;
+      _tasselStyle = fav.tasselStyle;
+      _tasselTip = fav.tasselTip;
+      _engraving = nextEng;
+      _beadSize = fav.beadSize;
+      _physics.setBeadMode(fav.beadMode);
+      _physics.setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
+    });
+    unawaited(_selectCraftVisuals(
+      fav.atmosphere,
+      fav.backdrop,
+      fav.cordColor,
+      fav.cut,
+      fav.inlay,
+    ).then((_) => _storage.saveCraftVisuals(
+          atmosphere: fav.atmosphere,
+          backdrop: fav.backdrop,
+          cordColor: fav.cordColor,
+          cutStyle: fav.cut,
+          beadSize: fav.beadSize,
+          inlayEnabled: fav.inlay,
+        )));
+    await _storage.saveTheme(theme.id);
+    await _storage.saveBeadMode(fav.beadMode);
+    await _storage.saveTassel(fav.tasselStyle, fav.tasselTip);
+    await _storage.saveEngraving(nextEng);
+    unawaited(_audio.preloadTheme(theme.id));
+    await _refreshStoneTexture();
+    unawaited(_pushWidgetSnapshot());
+  }
+
   Future<void> _selectBeadSize(BeadSizeOption size) async {
     if (_beadSize == size) return;
     setState(() => _beadSize = size);
@@ -717,6 +762,14 @@ class _TesbihScreenState extends State<TesbihScreen>
           unawaited(_storage.saveEngraving(next));
         },
         onSelectAltinSaltanat: () => unawaited(_selectAltinSaltanat()),
+        previews: _previews,
+        favorites: _favorites,
+        engravingMetal: _engraving.metal,
+        onFavoritesChanged: (list) {
+          _favorites = list;
+          unawaited(_storage.saveFavorites(list));
+        },
+        onApplyFavorite: (fav) => unawaited(_applyFavorite(fav)),
         onTabChanged: _handleStudioRailTabChanged,
         onInspectClosely: () {
           _pendingShowcase = true;
@@ -966,6 +1019,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       _volumeKeyCountEnabled = saved.volumeKeyCountEnabled;
       _dailyCounts = Map<String, int>.from(saved.dailyCounts);
       _history = saved.history;
+      _favorites = saved.favorites;
       _resetArmed = false;
     });
 
