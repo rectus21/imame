@@ -209,7 +209,7 @@ void main() {
   float ndotlCoat = max(dot(Ncoat, L), 0.0);
 
   float phi = atan(nx, max(nz, 0.05));
-  float texU = fract((phi + uSpin) / (2.0 * PI) + 0.5);
+  float texU = fract((phi - uSpin) / (2.0 * PI) + 0.5);
   // Arc-length UV: the imame is much longer than its circumference, so tile
   // the albedo along the length (mirrored, seamless) to keep the aspect.
   float vScale = clamp(uHalfSize.y / (PI * max(uHalfSize.x, 1.0)), 1.0, 4.0);
@@ -261,7 +261,7 @@ void main() {
       smoothstep(0.136, 0.144, tClamped) * (1.0 - smoothstep(0.144, 0.152, tClamped)) +
       smoothstep(0.844, 0.852, tClamped) * (1.0 - smoothstep(0.852, 0.860, tClamped)) +
       smoothstep(0.922, 0.930, tClamped) * (1.0 - smoothstep(0.930, 0.938, tClamped));
-  float milgrain = cos((phi + uSpin) * 28.0) * ringEdge * 0.35;
+  float milgrain = cos((phi - uSpin) * 28.0) * ringEdge * 0.35;
 
   float ringUp = hatimeRingMask(clamp(tClamped - 0.004, 0.0, 1.0));
   float ringDn = hatimeRingMask(clamp(tClamped + 0.004, 0.0, 1.0));
