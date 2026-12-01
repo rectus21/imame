@@ -389,7 +389,13 @@ class _TesbihScreenState extends State<TesbihScreen>
   }) async {
     if (event == null) return;
 
-    switch (event.type) {
+    // A custom dhikr has its own target: reaching it is its "round".
+    final total = event.roundCount * _physics.beadMode + event.beadCount;
+    final targetReached = _dhikr.isCustom &&
+        event.type != TesbihEventType.undone &&
+        _dhikr.completesAt(total);
+
+    switch (targetReached ? TesbihEventType.roundCompleted : event.type) {
       case TesbihEventType.beadCounted:
         unawaited(_audio.playBeadClick(_theme.id, intensity: intensity));
         break;
@@ -435,7 +441,18 @@ class _TesbihScreenState extends State<TesbihScreen>
       unawaited(_refreshStoneTexture());
     }
 
-    if (event.type == TesbihEventType.roundCompleted && !_pocketMode) {
+    if (targetReached && !_pocketMode) {
+      _showToast(
+        AppStrings(_language).customTargetReachedToast(
+          _dhikr.title(_language),
+          _dhikr.targetPerRound,
+          _dhikr.cyclesDone(total),
+        ),
+        icon: Icons.auto_awesome_rounded,
+      );
+    } else if (event.type == TesbihEventType.roundCompleted &&
+        !_dhikr.isCustom &&
+        !_pocketMode) {
       final s = AppStrings(_language);
       final nextStage = _dhikr.id == 'tesbihat'
           ? TesbihatStage.forRound(event.roundCount).title(_language)
@@ -1574,14 +1591,19 @@ class _TesbihScreenState extends State<TesbihScreen>
                                         const Duration(milliseconds: 340),
                                     child: NefesRing(
                                       size: 120,
-                                      count: _physics.count,
-                                      beadMode: _physics.beadMode,
-                                      round: _physics.round,
+                                      count: _dhikr.isCustom
+                                          ? _dhikr.cycleProgress(
+                                              totalSessionCount)
+                                          : _physics.count,
+                                      beadMode: _dhikr.isCustom
+                                          ? _dhikr.targetPerRound
+                                          : _physics.beadMode,
+                                      round: _dhikr.isCustom
+                                          ? _dhikr.cyclesDone(
+                                              totalSessionCount)
+                                          : _physics.round,
                                       roundUnit: s.roundUnit,
                                       accentColor: softAccent,
-                                      customProgressText: _dhikr.isCustom
-                                          ? '($totalSessionCount/${_dhikr.targetPerRound})'
-                                          : null,
                                     ),
                                   ),
                                 ],

@@ -898,6 +898,18 @@ class DhikrItem {
   final int targetPerRound;
   final bool isCustom;
 
+  /// Position inside the current target cycle for a running [total].
+  int cycleProgress(int total) =>
+      targetPerRound > 0 ? total % targetPerRound : total;
+
+  /// Whole target cycles finished by [total].
+  int cyclesDone(int total) =>
+      targetPerRound > 0 ? total ~/ targetPerRound : 0;
+
+  /// True when [total] has just reached a target boundary (never at 0).
+  bool completesAt(int total) =>
+      targetPerRound > 0 && total > 0 && total % targetPerRound == 0;
+
   String title(AppLanguage lang) => lang == AppLanguage.tr ? titleTr : titleEn;
   String meaning(AppLanguage lang) =>
       lang == AppLanguage.tr ? meaningTr : meaningEn;

@@ -117,7 +117,7 @@ int shownCount(WidgetTester tester) {
   final texts = tester.widgetList<Text>(find.byType(Text)).toList();
   for (var i = 0; i < texts.length - 1; i++) {
     final next = texts[i + 1].data;
-    if (next == '/ 33' || next == '/ 99') {
+    if (next != null && RegExp(r'^/ \d+$').hasMatch(next)) {
       return int.tryParse(texts[i].data ?? '') ?? -1;
     }
   }

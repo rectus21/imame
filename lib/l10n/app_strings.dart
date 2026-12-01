@@ -305,7 +305,6 @@ class AppStrings {
   String get backupErrorMsg => isTr
       ? 'Geçersiz JSON yedeği. Mevcut veriler korundu.'
       : 'Invalid JSON backup. Current data kept safe.';
-
   // Toast micro-feedback
   String roundCompletedToast(int round, {String? nextStageTitle}) => isTr
       ? (nextStageTitle != null
@@ -315,6 +314,15 @@ class AppStrings {
           ? 'Round $round · $nextStageTitle'
           : 'Round $round Complete');
   String get counterResetToast => isTr ? 'Sayaç sıfırlandı' : 'Counter reset';
+  String customTargetReachedToast(String title, int target, int cycles) => isTr
+      ? (cycles > 1
+          ? 'Hedef tamamlandı · $title · $cycles. tekrar'
+          : 'Hedef tamamlandı · $title ($target)')
+      : (cycles > 1
+          ? 'Target reached · $title · cycle $cycles'
+          : 'Target reached · $title ($target)');
+  String get customTitleRequired =>
+      isTr ? 'Zikre bir ad verin.' : 'Give the dhikr a name.';
   String customDhikrAddedToast(String title) =>
       isTr ? '$title eklendi' : '$title added';
   String tesbihatStageToast(String stageTitle) =>
