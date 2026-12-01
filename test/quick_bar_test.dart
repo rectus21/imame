@@ -200,7 +200,8 @@ void main() {
   });
 
   group('Studio sheet layout and stats sheet', () {
-    Widget studio({VoidCallback? onGold, VoidCallback? onImame}) {
+    Widget studio(
+        {VoidCallback? onGold, VoidCallback? onImame, VoidCallback? onInspect}) {
       return MaterialApp(
         home: Scaffold(
           body: Align(
@@ -224,6 +225,7 @@ void main() {
               onSelectCraftVisuals: (_, _, _, _, _) {},
               onSelectAltinSaltanat: onGold,
               onOpenImame: onImame,
+              onInspectClosely: onInspect,
               onTabChanged: (_) {},
               onClose: () {},
             ),
@@ -239,7 +241,11 @@ void main() {
       addTearDown(tester.view.reset);
       var gold = 0;
       var imame = 0;
-      await tester.pumpWidget(studio(onGold: () => gold++, onImame: () => imame++));
+      var inspect = 0;
+      await tester.pumpWidget(studio(
+          onGold: () => gold++,
+          onImame: () => imame++,
+          onInspect: () => inspect++));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -258,6 +264,9 @@ void main() {
       expect(gold, 1);
       await tester.tap(find.text('İmame'));
       expect(imame, 1);
+      await tester.tap(find.text('Yakından incele'));
+      expect(inspect, 1);
+      expect(tester.takeException(), isNull);
 
       await tester.tap(find.text('Kesim'));
       await tester.pumpAndSettle();

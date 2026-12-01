@@ -44,6 +44,7 @@ class StudioRail extends StatefulWidget {
     required this.onClose,
     this.layout = StudioRailLayout.rail,
     this.onOpenImame,
+    this.onInspectClosely,
     this.sheetHeight,
   });
 
@@ -77,6 +78,9 @@ class StudioRail extends StatefulWidget {
   final VoidCallback onClose;
   final StudioRailLayout layout;
   final VoidCallback? onOpenImame;
+
+  /// Sheet layout only: closes the sheet and opens the showcase (vitrin) view.
+  final VoidCallback? onInspectClosely;
 
   /// Sheet layout only; defaults to 54% of the screen height.
   final double? sheetHeight;
@@ -567,6 +571,38 @@ class _StudioRailState extends State<StudioRail> {
     );
   }
 
+  Widget _headerPill(
+      IconData icon, String label, Color accent, VoidCallback onTap) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          color: accent.withValues(alpha: 0.13),
+          border: Border.all(color: accent.withValues(alpha: 0.34), width: 0.8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 14, color: accent),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: const TextStyle(
+                fontFamily: 'Marcellus',
+                fontSize: 11.5,
+                color: ImameSheetTheme.ivoryInk,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSheet(
     BuildContext context,
     AppStrings s,
@@ -613,40 +649,30 @@ class _StudioRailState extends State<StudioRail> {
                     ],
                   ),
                 ),
-                if (widget.onOpenImame != null) ...[
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onOpenImame,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(18),
-                        color: accent.withValues(alpha: 0.13),
-                        border: Border.all(
-                          color: accent.withValues(alpha: 0.34),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.auto_fix_high_rounded,
-                              size: 14, color: accent),
-                          const SizedBox(width: 5),
-                          Text(
+                if (widget.onOpenImame != null ||
+                    widget.onInspectClosely != null) ...[
+                  IntrinsicWidth(
+                    child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.onOpenImame != null)
+                        _headerPill(
+                            Icons.auto_fix_high_rounded,
                             s.imameButton,
-                            style: const TextStyle(
-                              fontFamily: 'Marcellus',
-                              fontSize: 11.5,
-                              color: ImameSheetTheme.ivoryInk,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                            accent,
+                            widget.onOpenImame!),
+                      if (widget.onOpenImame != null &&
+                          widget.onInspectClosely != null)
+                        const SizedBox(height: 4),
+                      if (widget.onInspectClosely != null)
+                        _headerPill(
+                            Icons.zoom_in_rounded,
+                            s.inspectClosely,
+                            accent,
+                            widget.onInspectClosely!),
+                    ],
+                  ),
                   ),
                   const SizedBox(width: 4),
                 ],

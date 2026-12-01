@@ -88,6 +88,7 @@ class _TesbihScreenState extends State<TesbihScreen>
   bool _zenHidden = false;
   bool _studioRailOpen = false; // true while the Atölye sheet is open
   bool _pendingImameSheet = false;
+  bool _pendingShowcase = false;
   QuickBarTab _quickActive = QuickBarTab.zikir;
   bool _tasselTabFocused = false;
   bool _pocketMode = false;
@@ -631,6 +632,18 @@ class _TesbihScreenState extends State<TesbihScreen>
     );
   }
 
+  void _enterShowcase() {
+    _revealZenChrome();
+    setState(() => _showcaseMode = true);
+    _physics.setSpotlightMode(true, sheetOpen: false);
+  }
+
+  void _exitShowcase() {
+    _revealZenChrome();
+    setState(() => _showcaseMode = false);
+    _physics.setSpotlightMode(false);
+  }
+
   Future<void> _openStudioSheet() async {
     if (_studioRailOpen) return;
     _revealZenChrome();
@@ -675,6 +688,10 @@ class _TesbihScreenState extends State<TesbihScreen>
         },
         onSelectAltinSaltanat: () => unawaited(_selectAltinSaltanat()),
         onTabChanged: _handleStudioRailTabChanged,
+        onInspectClosely: () {
+          _pendingShowcase = true;
+          Navigator.of(sheetContext).pop();
+        },
         onOpenImame: () {
           _pendingImameSheet = true;
           Navigator.of(sheetContext).pop();
@@ -689,6 +706,11 @@ class _TesbihScreenState extends State<TesbihScreen>
       _tasselTabFocused = false;
       _quickActive = QuickBarTab.zikir;
     });
+    if (_pendingShowcase) {
+      _pendingShowcase = false;
+      _enterShowcase();
+      return;
+    }
     _physics.setSpotlightMode(_showcaseMode, sheetOpen: false);
     if (_pendingImameSheet) {
       _pendingImameSheet = false;
@@ -1398,18 +1420,30 @@ class _TesbihScreenState extends State<TesbihScreen>
                                           const SizedBox(height: 10),
                                           Column(
                                             mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              _WhisperOrbButton(
-                                                icon: Icons
-                                                    .visibility_off_outlined,
-                                                size: 34,
-                                                tooltip: s.pocketModeTooltip,
-                                                accentColor: softAccent,
-                                                onTap: _enterPocketMode,
-                                              ),
-                                              const SizedBox(height: 8),
-                                              counterActions(),
-                                            ],
+                                            children: _showcaseMode
+                                                ? [
+                                                    _WhisperOrbButton(
+                                                      icon: Icons.close_rounded,
+                                                      size: 34,
+                                                      tooltip:
+                                                          s.exitShowcaseTooltip,
+                                                      accentColor: softAccent,
+                                                      onTap: _exitShowcase,
+                                                    ),
+                                                  ]
+                                                : [
+                                                    _WhisperOrbButton(
+                                                      icon: Icons
+                                                          .visibility_off_outlined,
+                                                      size: 34,
+                                                      tooltip:
+                                                          s.pocketModeTooltip,
+                                                      accentColor: softAccent,
+                                                      onTap: _enterPocketMode,
+                                                    ),
+                                                    const SizedBox(height: 8),
+                                                    counterActions(),
+                                                  ],
                                           ),
                                         ],
                                       ),

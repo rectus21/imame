@@ -35,6 +35,8 @@ class AppStrings {
 
   // Bottom bar
   String get studioButton => isTr ? 'Atölye' : 'Studio';
+  String get inspectClosely => isTr ? 'Yakından incele' : 'Inspect closely';
+  String get exitShowcaseTooltip => isTr ? 'Vitrinden çık' : 'Exit showcase';
   String get imameButton => isTr ? 'İmame' : 'Imame';
   String get pocketModeTooltip =>
       isTr ? 'Cep Modu (Ekranı Karart)' : 'Pocket Mode (Blackout)';
