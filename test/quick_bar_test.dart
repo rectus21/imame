@@ -4,6 +4,7 @@ import 'package:tesbih_3d/l10n/app_strings.dart';
 import 'package:tesbih_3d/models/tesbih_theme.dart';
 import 'package:tesbih_3d/services/tesbih_physics.dart';
 import 'package:tesbih_3d/widgets/counter_actions.dart';
+import 'package:tesbih_3d/widgets/fit_title.dart';
 import 'package:tesbih_3d/widgets/quick_bar.dart';
 import 'package:tesbih_3d/widgets/stats_sheet.dart';
 import 'package:tesbih_3d/widgets/studio_rail.dart';
@@ -12,6 +13,7 @@ const _tr = AppStrings(AppLanguage.tr);
 const _accent = Color(0xFFE4D3B3);
 
 void main() {
+  titleTests();
   group('Quick bar', () {
     testWidgets('shows four entries and routes each tap to its callback',
         (tester) async {
@@ -258,6 +260,54 @@ void main() {
       expect(find.text('7 Gün'), findsOneWidget);
       expect(find.text('250'), findsOneWidget);
       expect(find.text('%50'), findsOneWidget);
+    });
+  });
+}
+
+class _TitleHost extends StatelessWidget {
+  const _TitleHost(this.text, {this.width = 150});
+  final String text;
+  final double width;
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: FitTitle(text: text, color: Colors.white),
+            ),
+          ),
+        ),
+      );
+}
+
+void titleTests() {
+  group('FitTitle', () {
+    Text title(WidgetTester t) => t.widget<Text>(find.byType(Text));
+
+    testWidgets('short title stays on one line', (tester) async {
+      await tester.pumpWidget(const _TitleHost('SÜBHANALLAH', width: 200));
+      expect(title(tester).maxLines, 1);
+      expect(title(tester).style!.fontSize, 12.0);
+    });
+
+    testWidgets('38 char title wraps to two lines at full size',
+        (tester) async {
+      await tester.pumpWidget(
+          const _TitleHost('ALLAHÜMME SALLİ ALA SEYYİDİNA MUHAMMED', width: 300));
+      expect(title(tester).maxLines, 2);
+      expect(title(tester).style!.fontSize, 12.0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('very long title keeps two lines and ellipsizes',
+        (tester) async {
+      await tester.pumpWidget(const _TitleHost(
+          'ALLAHÜMME SALLİ ALA SEYYİDİNA MUHAMMEDİN VE ALA ALİ SEYYİDİNA MUHAMMED ADEDE İLMİKE', width: 300));
+      expect(title(tester).maxLines, 2);
+      expect(title(tester).style!.fontSize, closeTo(10.8, 0.01));
+      expect(title(tester).overflow, TextOverflow.ellipsis);
     });
   });
 }

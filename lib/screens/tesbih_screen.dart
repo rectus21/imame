@@ -18,6 +18,7 @@ import '../services/tilt_service.dart';
 import '../widgets/counter_actions.dart';
 import '../widgets/dhikr_picker_sheet.dart';
 import '../widgets/engraving_sheet.dart';
+import '../widgets/fit_title.dart';
 import '../widgets/imame_toast.dart';
 import '../widgets/nefes_ring.dart';
 import '../widgets/pocket_mode_overlay.dart';
@@ -1346,7 +1347,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                                                         MainAxisSize.min,
                                                     children: [
                                                       Flexible(
-                                                        child: _FitTitle(
+                                                        child: FitTitle(
                                                           text: headerName,
                                                           color:
                                                               brightHeaderAccent,
@@ -1640,53 +1641,6 @@ class _WhisperOrbButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Single-line dhikr title that shrinks (down to 80%) before it ellipsizes.
-class _FitTitle extends StatelessWidget {
-  const _FitTitle({required this.text, required this.color});
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const baseSize = 12.0;
-        const baseSpacing = 1.3;
-        final tp = TextPainter(
-          text: TextSpan(
-            text: text,
-            style: const TextStyle(
-              fontFamily: 'Marcellus',
-              fontSize: baseSize,
-              letterSpacing: baseSpacing,
-            ),
-          ),
-          maxLines: 1,
-          textDirection: TextDirection.ltr,
-        )..layout();
-        final avail = constraints.maxWidth.isFinite ? constraints.maxWidth : tp.width;
-        final scale = tp.width <= avail ? 1.0 : (avail / tp.width).clamp(0.8, 1.0);
-        return Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'Marcellus',
-            fontSize: baseSize * scale,
-            letterSpacing: baseSpacing * scale,
-            color: color,
-            shadows: const [
-              Shadow(color: Color(0xCC000000), blurRadius: 10, offset: Offset(0, 1)),
-            ],
-          ),
-        );
-      },
     );
   }
 }
