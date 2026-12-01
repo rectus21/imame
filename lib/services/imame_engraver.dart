@@ -108,9 +108,21 @@ class ImameEngraver {
   /// Themes that ship a dedicated 1024px albedo (JPEG) instead of one of the
   /// shared macro textures.
   static const Set<String> dedicatedStoneThemes = {
+    'akik',
+    'ametist',
     'bal_kehribar',
+    'damla_kehribar',
+    'firuze',
     'kaplan_gozu',
+    'kehribar',
+    'kuka',
+    'lapis',
+    'malakit',
     'oltu',
+    'pelesenk',
+    'sedef',
+    'visne_kehribar',
+    'yesim',
   };
 
   /// Asset path of the stone texture used for [themeId].
@@ -124,18 +136,6 @@ class ImameEngraver {
 
   static String _textureThemeKey(String themeId) {
     switch (themeId) {
-      case 'damla_kehribar':
-      case 'visne_kehribar':
-      case 'kuka':
-      case 'akik':
-      case 'pelesenk':
-        return 'kehribar';
-      case 'lapis':
-      case 'firuze':
-      case 'sedef':
-      case 'ametist':
-      case 'malakit':
-        return 'yesim';
       case 'gumus':
       case 'saf_altin':
         return 'oltu';
