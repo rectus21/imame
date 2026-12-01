@@ -545,7 +545,7 @@ class TesbihPhysics {
         : rawRx;
 
     final baseRy = baseRx * ryRatio;
-    const microGap = 2.25; // bead-to-bead cord gap (was 3.0, -25%)
+    const microGap = 3.0;
     final stepPx = 2.0 * baseRy + microGap;
     final gapHeight = math.min(baseRy * 2.55, height * 0.24);
     final gapTopY = centerY - gapHeight * 0.5;
