@@ -12,7 +12,7 @@ import '../models/tesbih_theme.dart';
 import '../services/dhikr_history.dart';
 import '../services/home_widget_service.dart';
 import '../services/imame_engraver.dart';
-import '../services/serial_task_queue.dart';
+import '../services/counter_sync.dart';
 import '../services/sound_haptic_service.dart';
 import '../services/storage_service.dart';
 import '../services/tesbih_physics.dart';
@@ -51,7 +51,8 @@ class _TesbihScreenState extends State<TesbihScreen>
   final TiltService _tilt = TiltService();
   final FocusNode _focusNode = FocusNode();
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
-  final SerialTaskQueue _counterWriteQueue = SerialTaskQueue();
+  late final CounterSync _sync =
+      CounterSync(storage: _storage, homeWidget: _homeWidget);
 
   late TesbihPhysics _physics;
   TesbihTheme _theme = TesbihTheme.all.first;
@@ -146,37 +147,52 @@ class _TesbihScreenState extends State<TesbihScreen>
       hapticsEnabled: _audio.hapticsEnabled,
       accentColor: _theme.inkAccent,
     );
-    await _counterWriteQueue.add(() async {
-      await _storage.saveCounterSnapshot(
+    await _sync.saveSnapshot(
+      CounterPersist(
         beadCount: beadCount,
         roundCount: roundCount,
         lifetimeCount: lifetimeCount,
         dailyCounts: dailyCounts,
         history: history,
-      );
-      await _homeWidget.syncSnapshot(widgetSnapshot);
-    });
+      ),
+      widget: widgetSnapshot,
+    );
   }
 
   Future<void> _syncPendingWidgetDelta() async {
-    final delta = await _homeWidget.consumePendingDelta();
-    if (delta <= 0 || !mounted) return;
-    final key = StorageService.dateKey(DateTime.now());
-    final updatedDaily = Map<String, int>.from(_dailyCounts);
-    updatedDaily[key] = (updatedDaily[key] ?? 0) + delta;
-
-    setState(() {
-      _physics.applyExternalDelta(delta);
-      _dailyCounts = updatedDaily;
-      _history = _history.record(
-        _dhikr.id,
-        DateTime.now(),
-        amount: delta,
-        titleTr: _dhikr.titleTr,
-        titleEn: _dhikr.titleEn,
-      );
-    });
-    await _pushWidgetSnapshot();
+    try {
+      final credited = await _sync.consumeWidgetDelta((delta) {
+        // Not mounted: throw so the taps stay claimed and are re-delivered
+        // (and recognised by their id) on the next launch.
+        if (!mounted) throw StateError('screen disposed');
+        final now = DateTime.now();
+        final key = StorageService.dateKey(now);
+        final updatedDaily = Map<String, int>.from(_dailyCounts);
+        updatedDaily[key] = (updatedDaily[key] ?? 0) + delta;
+        final updatedHistory = _history.record(
+          _dhikr.id,
+          now,
+          amount: delta,
+          titleTr: _dhikr.titleTr,
+          titleEn: _dhikr.titleEn,
+        );
+        setState(() {
+          _physics.applyExternalDelta(delta);
+          _dailyCounts = updatedDaily;
+          _history = updatedHistory;
+        });
+        return CounterPersist(
+          beadCount: _physics.count,
+          roundCount: _physics.round,
+          lifetimeCount: _physics.lifetimeCount,
+          dailyCounts: updatedDaily,
+          history: updatedHistory,
+        );
+      });
+      if (credited > 0 && mounted) await _pushWidgetSnapshot();
+    } catch (_) {
+      // Left in flight on purpose; retried on the next resume / launch.
+    }
   }
 
   Future<void> _boot() async {
@@ -199,26 +215,25 @@ class _TesbihScreenState extends State<TesbihScreen>
 
       final bootDailyCounts = Map<String, int>.from(saved.dailyCounts);
       var bootHistory = saved.history;
-      final pendingWidgetDelta = await _homeWidget.consumePendingDelta();
-      if (pendingWidgetDelta > 0) {
-        _physics.applyExternalDelta(pendingWidgetDelta);
+      await _sync.consumeWidgetDelta((delta) {
+        _physics.applyExternalDelta(delta);
         final key = StorageService.dateKey(DateTime.now());
-        bootDailyCounts[key] = (bootDailyCounts[key] ?? 0) + pendingWidgetDelta;
+        bootDailyCounts[key] = (bootDailyCounts[key] ?? 0) + delta;
         bootHistory = bootHistory.record(
           dhikr.id,
           DateTime.now(),
-          amount: pendingWidgetDelta,
+          amount: delta,
           titleTr: dhikr.titleTr,
           titleEn: dhikr.titleEn,
         );
-        await _storage.saveCounterSnapshot(
-          history: bootHistory,
+        return CounterPersist(
           beadCount: _physics.count,
           roundCount: _physics.round,
           lifetimeCount: _physics.lifetimeCount,
           dailyCounts: bootDailyCounts,
+          history: bootHistory,
         );
-      }
+      });
 
       final patina = _physics.patinaProgress(enabled: saved.patinaEnabled);
       final results = await Future.wait([
@@ -978,7 +993,8 @@ class _TesbihScreenState extends State<TesbihScreen>
     setState(() => _pocketMode = false);
   }
 
-  Future<void> _applyRestoredState(TesbihSavedState saved) async {
+  /// Synchronously swaps every in-memory value for the restored backup.
+  void _adoptRestoredState(TesbihSavedState saved) {
     final theme = TesbihTheme.byId(saved.themeId);
     final dhikr = DhikrItem.resolve(saved.dhikrId, saved.customDhikrs);
     _audio.soundEnabled = saved.soundEnabled;
@@ -1020,7 +1036,11 @@ class _TesbihScreenState extends State<TesbihScreen>
       _favorites = saved.favorites;
       _resetArmed = false;
     });
+  }
 
+  /// Reloads the textures that depend on the restored look.
+  Future<void> _reloadRestoredAssets(TesbihSavedState saved) async {
+    final theme = TesbihTheme.byId(saved.themeId);
     final patina = _physics.patinaProgress(enabled: saved.patinaEnabled);
     final stoneToken = ++_stoneLoadToken;
     final glyphToken = ++_glyphLoadToken;
@@ -1053,7 +1073,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     if (oldMask != null) {
       SchedulerBinding.instance.addPostFrameCallback((_) => oldMask.dispose());
     }
-    unawaited(_pushWidgetSnapshot());
   }
 
   Future<void> _openStatsSheet() async {
@@ -1092,9 +1111,17 @@ class _TesbihScreenState extends State<TesbihScreen>
         onExportBackup: _storage.exportBackupJson,
         onImportBackup: (raw) async {
           try {
-            final restored = await _storage.importBackupJson(raw);
+            // Runs on the counter write queue; in-memory state is replaced
+            // inside it, so no pending tap can write the old data back.
+            final restored = await _sync.importBackup(
+              raw,
+              adopt: (saved) {
+                if (mounted) _adoptRestoredState(saved);
+              },
+            );
             if (!mounted) return false;
-            await _applyRestoredState(restored);
+            unawaited(_pushWidgetSnapshot());
+            unawaited(_reloadRestoredAssets(restored));
             return true;
           } catch (_) {
             return false;

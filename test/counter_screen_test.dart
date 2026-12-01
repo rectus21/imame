@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tesbih_3d/models/engraving_config.dart';
 import 'package:tesbih_3d/models/favorite_design.dart';
 import 'package:tesbih_3d/models/tesbih_theme.dart';
@@ -17,6 +17,37 @@ Map<String, Object> mode99Prefs({List<FavoriteDesign> favorites = const []}) => 
     };
 
 void main() {
+  group('home widget taps on launch', () {
+    screenTest('are credited once to count, lifetime and history',
+        (tester, h) async {
+      var pending = 3;
+      var inflightTxn = 0;
+      var acked = 0;
+      h.widgetHandler = (call) async {
+        if (call.method == 'claimPendingDelta') {
+          if (pending > 0) {
+            inflightTxn = 1;
+            return {'delta': pending, 'txn': inflightTxn};
+          }
+        }
+        if (call.method == 'ackPendingDelta') {
+          acked++;
+          pending = 0;
+        }
+        return null;
+      };
+      await h.boot(prefs: mode99Prefs());
+      expect(shownCount(tester), 53);
+      expect(acked, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('imame_bead_count'), 53);
+      expect(prefs.getInt('imame_lifetime_count'), 53);
+      expect(prefs.getInt('imame_widget_txn'), 1);
+      expect(prefs.getString('imame_dhikr_history'), contains('"salavat":3'));
+    });
+  });
+
+
   group('99 mode count survives look changes', () {
     screenTest('picking a stone never touches the count', (tester, h) async {
       await h.boot(prefs: mode99Prefs());

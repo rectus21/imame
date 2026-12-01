@@ -1319,13 +1319,14 @@ void main() {
 
       // Without a platform handler, both calls must succeed/return 0 gracefully.
       await svc.syncSnapshot(snap);
-      expect(await svc.consumePendingDelta(), 0);
+      expect((await svc.claimPendingDelta()).delta, 0);
+      await svc.ackPendingDelta(1);
 
       final recordedCalls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(HomeWidgetService.channel, (call) async {
         recordedCalls.add(call);
-        if (call.method == 'consumePendingDelta') return 5;
+        if (call.method == 'claimPendingDelta') return {'delta': 5, 'txn': 3};
         return null;
       });
       addTearDown(() {
@@ -1334,15 +1335,19 @@ void main() {
       });
 
       await svc.syncSnapshot(snap);
-      final delta = await svc.consumePendingDelta();
+      final claim = await svc.claimPendingDelta();
+      await svc.ackPendingDelta(claim.txn);
 
-      expect(recordedCalls.length, 2);
+      expect(recordedCalls.length, 3);
+      expect(recordedCalls[2].method, 'ackPendingDelta');
+      expect((recordedCalls[2].arguments as Map)['txn'], 3);
       expect(recordedCalls[0].method, 'updateWidget');
       final args = Map<String, dynamic>.from(recordedCalls[0].arguments as Map);
       expect(args['dhikrTitle'], 'Estağfirullah');
       expect(args['beadCount'], 7);
       expect(args['todayCount'], 7);
-      expect(delta, 5);
+      expect(claim.delta, 5);
+      expect(claim.txn, 3);
     });
 
     test('SerialTaskQueue preserves write order and recovers after a failure',
@@ -1417,7 +1422,8 @@ void main() {
       final mainKt = File('android/app/src/main/kotlin/com/rectus/tesbih_3d/MainActivity.kt').readAsStringSync();
       expect(mainKt, contains('com.rectus.tesbih_3d/home_widget'));
       expect(mainKt, contains('updateWidget'));
-      expect(mainKt, contains('consumePendingDelta'));
+      expect(mainKt, contains('claimPendingDelta'));
+      expect(mainKt, contains('ackPendingDelta'));
 
       final providerKt = File('android/app/src/main/kotlin/com/rectus/tesbih_3d/ImameWidgetProvider.kt').readAsStringSync();
       expect(providerKt, contains('ACTION_WIDGET_INCREMENT'));

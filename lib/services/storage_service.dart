@@ -226,6 +226,7 @@ class StorageService {
   static const _kDailyCounts = 'imame_daily_counts';
   static const _kDhikrHistory = 'imame_dhikr_history';
   static const _kFavorites = 'imame_favorites';
+  static const _kWidgetTxn = 'imame_widget_txn';
 
   static String dateKey(DateTime dt) {
     final y = dt.year.toString().padLeft(4, '0');
@@ -356,6 +357,7 @@ class StorageService {
     required int lifetimeCount,
     required Map<String, int> dailyCounts,
     DhikrHistory? history,
+    int? widgetTxn,
   }) async {
     final encodedDaily = json.encode(
       pruneDailyCounts(Map<String, int>.from(dailyCounts)),
@@ -370,6 +372,13 @@ class StorageService {
     if (encodedHistory != null) {
       await prefs.setString(_kDhikrHistory, encodedHistory);
     }
+    if (widgetTxn != null) await prefs.setInt(_kWidgetTxn, widgetTxn);
+  }
+
+  /// Id of the last home-screen-widget claim already credited to the counters.
+  Future<int> loadLastWidgetTxn() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_kWidgetTxn) ?? 0;
   }
 
   Future<void> saveHistory(DhikrHistory history) async {

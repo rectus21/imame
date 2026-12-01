@@ -20,7 +20,9 @@ class ScreenHarness {
   /// Home screen widget channel mock: queue of values returned by
   /// `consumePendingDelta` / `claimPendingDelta`.
   final List<MethodCall> widgetCalls = [];
-  int Function()? widgetDeltaProvider;
+
+  /// Replaces the default (no-op) native home widget channel behaviour.
+  Future<Object?> Function(MethodCall call)? widgetHandler;
 
   Future<void> boot({
     Map<String, Object> prefs = const {},
@@ -42,7 +44,7 @@ class ScreenHarness {
       const MethodChannel('com.rectus.tesbih_3d/home_widget'),
       (call) async {
         widgetCalls.add(call);
-        return null;
+        return widgetHandler?.call(call);
       },
     );
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -59,7 +61,7 @@ class ScreenHarness {
     ]) {
       messenger.setMockStreamHandler(
         EventChannel(name),
-        MockStreamHandler.inline(onListen: (_, __) {}),
+        MockStreamHandler.inline(onListen: (_, _) {}),
       );
     }
     await tester.pumpWidget(const MaterialApp(home: TesbihScreen()));
