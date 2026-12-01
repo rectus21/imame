@@ -105,14 +105,29 @@ class ImameEngraver {
     return image;
   }
 
+  /// Themes that ship a dedicated 1024px albedo (JPEG) instead of one of the
+  /// shared macro textures.
+  static const Set<String> dedicatedStoneThemes = {
+    'bal_kehribar',
+    'kaplan_gozu',
+    'oltu',
+  };
+
+  /// Asset path of the stone texture used for [themeId].
+  static String stoneTexturePath(String themeId, {bool agedPatina = false}) {
+    if (dedicatedStoneThemes.contains(themeId)) {
+      return 'assets/textures/${themeId}_albedo.jpg';
+    }
+    final assetTheme = _textureThemeKey(themeId);
+    return 'assets/textures/${assetTheme}_imame_${agedPatina ? "patina" : "base"}.png';
+  }
+
   static String _textureThemeKey(String themeId) {
     switch (themeId) {
-      case 'bal_kehribar':
       case 'damla_kehribar':
       case 'visne_kehribar':
       case 'kuka':
       case 'akik':
-      case 'kaplan_gozu':
       case 'pelesenk':
         return 'kehribar';
       case 'lapis':
@@ -136,16 +151,13 @@ class ImameEngraver {
     if (_disposed) {
       throw StateError('ImameEngraver has been disposed');
     }
-    final assetTheme = _textureThemeKey(themeId);
-    final key = '${assetTheme}_${agedPatina ? "patina" : "base"}';
+    final path = stoneTexturePath(themeId, agedPatina: agedPatina);
+    final key = path;
     final existing = _stoneTextureCache[key];
     if (existing != null) return existing;
     final pending = _stoneTextureLoads[key];
     if (pending != null) return pending;
 
-    final path = agedPatina
-        ? 'assets/textures/${assetTheme}_imame_patina.png'
-        : 'assets/textures/${assetTheme}_imame_base.png';
     final load = _loadAndCacheStone(key, path);
     _stoneTextureLoads[key] = load;
     try {

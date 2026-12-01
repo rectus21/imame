@@ -590,6 +590,24 @@ void main() {
       engraver.dispose();
     });
 
+    test('dedicated albedo textures map only to their three materials', () {
+      for (final id in ['bal_kehribar', 'kaplan_gozu', 'oltu']) {
+        final path = ImameEngraver.stoneTexturePath(id);
+        expect(path, 'assets/textures/${id}_albedo.jpg');
+        expect(File(path).existsSync(), isTrue);
+        expect(File(path).lengthSync(), greaterThan(10000));
+        expect(ImameEngraver.stoneTexturePath(id, agedPatina: true), path);
+      }
+      expect(ImameEngraver.stoneTexturePath('damla_kehribar'),
+          'assets/textures/kehribar_imame_base.png');
+      expect(ImameEngraver.stoneTexturePath('akik', agedPatina: true),
+          'assets/textures/kehribar_imame_patina.png');
+      expect(ImameEngraver.stoneTexturePath('saf_altin'),
+          'assets/textures/oltu_imame_base.png');
+      expect(ImameEngraver.stoneTexturePath('lapis'),
+          'assets/textures/yesim_imame_base.png');
+    });
+
     test('ImameEngraver does not repopulate cache after disposal', () async {
       final gate = Completer<void>();
       final engraver = ImameEngraver(

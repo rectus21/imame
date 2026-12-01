@@ -326,7 +326,9 @@ void main() {
   if (!matDone && uMaterialId < 0.5) {
     matDone = true;
     // 0: Erzurum Oltu Tasi
-    vec3 oltuBody = mix(vec3(0.014, 0.016, 0.020), tex0 * 0.11, 0.38);
+    // uTex is the dedicated 1024px oltu albedo (very dark, fine veins): lift it
+    // so the veins read while the stone stays jet black overall.
+    vec3 oltuBody = vec3(0.010, 0.011, 0.014) + tex0 * 2.2;
     vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.94);
     col = oltuBody * (0.28 + 1.05 * pow(ndotlCoat, 1.35) * uLightColor) + glassHi * 0.94;
     bounceColor = vec3(0.14, 0.16, 0.20);
@@ -337,6 +339,15 @@ void main() {
     bool isBal = (uMaterialId >= 2.5 && uMaterialId < 3.5);
     bool isVisne = (uMaterialId >= 12.5);
     float crystal = smoothstep(0.14, 0.88, luma(tex0));
+    // Bal Kehribar has its own albedo (inner clouds, veins, bubbles): use it
+    // as inner density/tint instead of the shared macro texture.
+    vec3 balTint = vec3(1.0);
+    if (uMaterialId >= 2.5 && uMaterialId < 3.5) {
+      float lt = luma(tex0);
+      crystal = smoothstep(0.34, 0.62, lt);
+      vec3 rel = tex0 / vec3(0.77, 0.41, 0.41);
+      balTint = clamp(vec3(rel.rg, 1.0), vec3(0.55), vec3(1.7));
+    }
     vec3 sigma = isVisne
         ? mix(vec3(0.46, 5.40, 2.35), vec3(0.62, 6.40, 3.10), uPatina)
         : (isBal
@@ -351,7 +362,7 @@ void main() {
     opticalDepth = max(opticalDepth * mix(1.18, 0.82, crystal) * (1.0 + warmthShift), 0.10);
 
     vec3 transmittance = exp(-sigma * opticalDepth);
-    vec3 glassBody = transmittance * (0.86 + 1.10 * oppLight * smoothstep(0.06, 0.78, nz)) * uLightColor;
+    vec3 glassBody = transmittance * (0.86 + 1.10 * oppLight * smoothstep(0.06, 0.78, nz)) * uLightColor * balTint;
 
     float pinch = mix(0.62, 1.18, smoothstep(0.95, 0.15, abs(p.y)));
     float boreX = (p.x * (1.0 - 0.34 * nz)) / pinch;
@@ -500,8 +511,10 @@ void main() {
   if (!matDone && uMaterialId < 9.5) {
     matDone = true;
     // 9: Kaplan Gozu (fibrous bronze bands + dynamic anisotropic chatoyancy silk eye, seamless phi)
-    float fiber = 0.5 + 0.5 * sin(v * 44.0 + sin(rawPhi + seed * 6.2832) * 1.4 + luma(tex0) * 3.8 + seed * 9.0);
-    vec3 bronzeBase = mix(vec3(0.10, 0.042, 0.008), vec3(0.42, 0.20, 0.04), fiber);
+    // Dedicated 1024px tiger-eye albedo supplies the bands and fibres; the
+    // chatoyant light band below stays procedural and follows the texture.
+    float fiber = smoothstep(0.10, 0.62, luma(tex0));
+    vec3 bronzeBase = tex0 * 1.05;
     vec3 H = normalize(L + V);
     float chatBand = exp(-pow(dot(Ncoat, vec3(0.0, 1.0, 0.0)) * 3.4 - H.y * 2.2, 2.0)) *
         smoothstep(0.15, 0.75, nz);
