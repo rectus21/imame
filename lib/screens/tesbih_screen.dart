@@ -103,6 +103,7 @@ class _TesbihScreenState extends State<TesbihScreen>
   bool get _backdropScaled => _scaledSheetDepth > 0;
   int _guideStepIndex = 0;
   int _sessionSteps = 0;
+  int _bootTaps = 0; // taps made while the saved state was still loading
   Timer? _resetArmTimer;
   Timer? _zenIdleTimer;
   Timer? _zenWakeTimer;
@@ -282,6 +283,9 @@ class _TesbihScreenState extends State<TesbihScreen>
 
       unawaited(_pushWidgetSnapshot());
       _ticker = createTicker(_onTick)..start();
+      for (; _bootTaps > 0; _bootTaps--) {
+        unawaited(_handleStepEvent(_physics.stepForward()));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -516,8 +520,18 @@ class _TesbihScreenState extends State<TesbihScreen>
       setState(() => _showcaseMode = false);
       _physics.setSpotlightMode(false);
     }
-    final event = _physics.stepForward();
-    unawaited(_handleStepEvent(event));
+    _countStep();
+  }
+
+  /// Counts one bead. While the saved state is still loading the physics is a
+  /// throwaway placeholder, so the step is remembered and replayed on the real
+  /// counter right after boot instead of being silently lost.
+  void _countStep() {
+    if (_initializing) {
+      if (_bootTaps < 33) _bootTaps++;
+      return;
+    }
+    unawaited(_handleStepEvent(_physics.stepForward()));
   }
 
   void _onKeyEvent(KeyEvent event) {
@@ -539,8 +553,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         setState(() => _showcaseMode = false);
         _physics.setSpotlightMode(false);
       }
-      final step = _physics.stepForward();
-      unawaited(_handleStepEvent(step));
+      _countStep();
     }
   }
 
@@ -1380,29 +1393,33 @@ class _TesbihScreenState extends State<TesbihScreen>
                 ),
 
                 if (_initializing)
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.6,
-                            color: t.inkAccent,
+                  // The loader sits on top of the counting surface; it must not
+                  // absorb the first taps (they are buffered, see _countStep).
+                  IgnorePointer(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.6,
+                              color: t.inkAccent,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          s.loadingLabel,
-                          style: TextStyle(
-                            fontFamily: 'Marcellus',
-                            fontSize: 11,
-                            letterSpacing: 2.4,
-                            color: t.inkSecondary,
+                          const SizedBox(height: 14),
+                          Text(
+                            s.loadingLabel,
+                            style: TextStyle(
+                              fontFamily: 'Marcellus',
+                              fontSize: 11,
+                              letterSpacing: 2.4,
+                              color: t.inkSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   )
                 else if (_initError != null)

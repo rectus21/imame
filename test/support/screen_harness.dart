@@ -27,6 +27,7 @@ class ScreenHarness {
   Future<void> boot({
     Map<String, Object> prefs = const {},
     Size size = const Size(390, 844),
+    bool settleAfter = true,
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     await tester.binding.setSurfaceSize(size);
@@ -65,7 +66,11 @@ class ScreenHarness {
       );
     }
     await tester.pumpWidget(const MaterialApp(home: TesbihScreen()));
-    await settle();
+    if (settleAfter) {
+      await settle();
+    } else {
+      await tester.pump();
+    }
   }
 
   /// Lets real async work (prefs, asset loads) finish, then pumps frames.
