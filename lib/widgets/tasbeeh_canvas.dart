@@ -9,6 +9,13 @@ import '../services/tesbih_physics.dart';
 import '../services/tilt_service.dart';
 
 /// Pre-compiled bundle of the 4 analytic GLSL fragment shaders.
+/// Stable pseudo-random value in [0, 1) for a bead slot. Depends only on the
+/// slot index, so a bead keeps its pattern while it slides or spins.
+double beadSeedFor(int slotIndex) {
+  final x = math.sin((slotIndex + 1) * 12.9898) * 43758.5453;
+  return x - x.floorToDouble();
+}
+
 class TasbeehShaders {
   TasbeehShaders({
     required this.cordProgram,
@@ -411,6 +418,7 @@ class _TasbeehPainter extends CustomPainter {
         ..setFloat(25, lCol[0])
         ..setFloat(26, lCol[1])
         ..setFloat(27, lCol[2])
+        ..setFloat(28, beadSeedFor(b.slotIndex))
         ..setImageSampler(0, stoneImage);
 
       canvas.drawRect(

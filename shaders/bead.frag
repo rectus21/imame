@@ -17,6 +17,7 @@ uniform float uBlurZ;
 uniform float uInlay;
 uniform vec3 uLightDir;
 uniform vec3 uLightColor;
+uniform float uBeadSeed;
 
 uniform sampler2D uTex;
 
@@ -271,12 +272,23 @@ void main() {
   float ndotv = max(dot(Ncoat, V), 0.03);
   float ndotlCoat = max(dot(Ncoat, L), 0.0);
 
-  float seed = fract(sin(uSpin * 12.9898) * 43758.5453);
+  // Stable per-bead seed (derived from the bead's slot index on the Dart side),
+  // so a bead keeps its own pattern while it slides along the strand.
+  float seed = uBeadSeed;
   float warmthShift = (seed - 0.5) * 0.08;
 
   float rawPhi = atan(p.x, max(nz, 0.05)) + uSpin;
-  float u = fract(rawPhi / (2.0 * PI) + 0.5 + seed * 0.37);
-  float v = clamp(0.5 + 0.46 * p.y, 0.02, 0.98);
+  float s1 = fract(seed * 7.31);
+  float s2 = fract(seed * 13.17);
+  float s3 = fract(seed * 23.91);
+  float u0 = fract(rawPhi / (2.0 * PI) + 0.5 + seed);
+  float v0 = 0.5 + 0.46 * p.y;
+  // Per-bead pattern frame. The slant is a horizontal shear (u += t * v), which
+  // stays continuous around the bead; vertical offset/scale use a mirrored wrap.
+  // Neither introduces a visible seam.
+  float u = fract(u0 + (s1 - 0.5) * 0.6 * (v0 - 0.5));
+  float vv = (v0 - 0.5) * mix(0.85, 1.15, s2) + 0.5 + (s3 - 0.5) * 0.36;
+  float v = clamp(1.0 - abs(1.0 - mod(vv, 2.0)), 0.02, 0.98);
   vec2 refractShift = (uMaterialId < 0.5)
       ? vec2(-Ncoat.x * 0.014, Ncoat.y * 0.014)
       : vec2(-Ncoat.x * 0.062, Ncoat.y * 0.062);
@@ -488,7 +500,7 @@ void main() {
   if (!matDone && uMaterialId < 9.5) {
     matDone = true;
     // 9: Kaplan Gozu (fibrous bronze bands + dynamic anisotropic chatoyancy silk eye, seamless phi)
-    float fiber = 0.5 + 0.5 * sin(v * 44.0 + sin(rawPhi) * 1.4 + luma(tex0) * 3.8);
+    float fiber = 0.5 + 0.5 * sin(v * 44.0 + sin(rawPhi + seed * 6.2832) * 1.4 + luma(tex0) * 3.8 + seed * 9.0);
     vec3 bronzeBase = mix(vec3(0.10, 0.042, 0.008), vec3(0.42, 0.20, 0.04), fiber);
     vec3 H = normalize(L + V);
     float chatBand = exp(-pow(dot(Ncoat, vec3(0.0, 1.0, 0.0)) * 3.4 - H.y * 2.2, 2.0)) *

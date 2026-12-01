@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tesbih_3d/widgets/tasbeeh_canvas.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tesbih_3d/l10n/app_strings.dart';
 import 'package:tesbih_3d/models/engraving_config.dart';
@@ -217,6 +218,13 @@ void main() {
         p.tick(0.016);
       }
       expect(p.tasselAngle.abs(), lessThan(0.1));
+    });
+
+    test('bead seeds are stable per slot, in range and distinct', () {
+      final seeds = [for (var i = 1; i <= 99; i++) beadSeedFor(i)];
+      expect(seeds, [for (var i = 1; i <= 99; i++) beadSeedFor(i)]);
+      expect(seeds.every((v) => v >= 0 && v < 1), isTrue);
+      expect(seeds.toSet().length, seeds.length);
     });
 
     test('render dirtiness accumulates from the last painted physics frame', () {
