@@ -2,7 +2,7 @@
 
 ## App Name (max 30 chars)
 ```
-İmame — 3D Tasbeeh
+TesbihEl – 3D Tasbih & Dhikr Counter
 ```
 
 ## Subtitle (28 / 30 chars)
@@ -17,7 +17,7 @@ Realistic 3D Digital Tasbeeh
 
 ## Description
 ```
-İmame brings traditional Ottoman prayer bead craftsmanship to your screen with physically inspired 3D shading, natural subsurface amber glow, and calm tactile pulling physics.
+TesbihEl brings traditional Ottoman prayer bead craftsmanship to your screen with physically inspired 3D shading, natural subsurface amber glow, and calm tactile pulling physics.
 
 KEY FEATURES
 • Tactile 3D Pulling & Pendulum Physics: Slide individual beads along the braided cord with natural acceleration, divider-bead (durak) resistance, and swinging tassel physics.
@@ -38,4 +38,4 @@ tasbeeh,dhikr,zikr,misbaha,subha,prayer beads,amber,islamic,meditation,counter,o
 - **Primary Category:** Lifestyle (or Utilities)
 - **Support URL:** `https://github.com/rectus21/imame`
 - **Privacy Policy URL:** `https://rectus21.github.io/imame/privacy-policy.html`
-- **Copyright:** `© 2026 İmame`
+- **Copyright:** `© 2026 TesbihEl`

@@ -2,9 +2,9 @@
 
 ## 1. App Review Notes (App Store Connect'e Yapıştırılacak Metin — EN)
 ```
-Thank you for reviewing İmame.
+Thank you for reviewing TesbihEl.
 
-- No Login / No Demo Account Required: İmame is 100% offline and does not include user accounts, authentication, subscriptions, in-app purchases, or ads.
+- No Login / No Demo Account Required: TesbihEl is 100% offline and does not include user accounts, authentication, subscriptions, in-app purchases, or ads.
 - Core Usage: Drag a bead downward along the vertical cord to pull and count (or tap in Pocket Mode). Tap "Atölye" at the bottom to preview all 16 materials, 8 bead cuts (Beyzi, Silindir, Arpa, Kesme, etc.), 3 bead sizes, tassel styles, cord colors, and 10 studio backdrops. Tap "İmame" to open the engraving/imame customization sheet or the settings/guide icons at the top left.
 - Permissions: Only device motion (NSMotionUsageDescription) is optionally used to tilt studio lighting reflections and tassel pendulum swing. No personal data is collected or transmitted anywhere.
 - Privacy Policy: Accessible offline inside Settings ("Gizlilik Politikası" / "Privacy Policy") and hosted at https://rectus21.github.io/imame/privacy-policy.html.

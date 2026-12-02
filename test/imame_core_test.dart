@@ -1469,7 +1469,7 @@ void main() {
       }
 
       final plist = File('ios/Runner/Info.plist').readAsStringSync();
-      expect(plist, contains('<string>İmame</string>'));
+      expect(plist, contains('<string>TesbihEl</string>'));
       expect(plist, contains('ITSAppUsesNonExemptEncryption'));
       expect(plist, contains('NSMotionUsageDescription'));
       expect(plist, contains('UIStatusBarStyleLightContent'));

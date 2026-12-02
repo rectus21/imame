@@ -712,9 +712,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 ),
                 onTap: () => showLicensePage(
                   context: context,
-                  applicationName: 'İmame',
+                  applicationName: 'TesbihEl',
                   applicationVersion: '1.0.0',
-                  applicationLegalese: '© 2026 İmame',
+                  applicationLegalese: '© 2026 TesbihEl',
                 ),
               ),
               const SizedBox(height: 6),

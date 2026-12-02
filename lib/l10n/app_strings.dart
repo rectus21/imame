@@ -18,7 +18,7 @@ class AppStrings {
 
   bool get isTr => lang == AppLanguage.tr;
 
-  String get appTitle => isTr ? 'İmame' : 'Imame';
+  String get appTitle => 'TesbihEl';
   String get loadingLabel =>
       isTr ? 'TESBİH HAZIRLANIYOR' : 'PREPARING TASBEEH';
   String get roundUnit => isTr ? 'TUR' : 'ROUND';
@@ -272,8 +272,8 @@ class AppStrings {
       ? 'Kişisel veri toplanmaz; sayaç ve tema ayarları yalnızca cihazda saklanır.'
       : 'No personal data collected; counts and settings stay strictly on-device.';
   String get privacyPolicyBody => isTr
-      ? 'İmame tamamen çevrimdışı çalışır. Hesap, reklam, analitik veya konum izni kullanmaz; zikir sayıları ve tasarım tercihleri yalnızca kendi cihazınızda saklanır.\n\nYayın adresi:\n$privacyPolicyUrl'
-      : 'İmame runs 100% offline with zero ads, analytics, or account tracking. Dhikr counts and craft preferences remain strictly on your device.\n\nPublished URL:\n$privacyPolicyUrl';
+      ? 'TesbihEl tamamen çevrimdışı çalışır. Hesap, reklam, analitik veya konum izni kullanmaz; zikir sayıları ve tasarım tercihleri yalnızca kendi cihazınızda saklanır.\n\nYayın adresi:\n$privacyPolicyUrl'
+      : 'TesbihEl runs 100% offline with zero ads, analytics, or account tracking. Dhikr counts and craft preferences remain strictly on your device.\n\nPublished URL:\n$privacyPolicyUrl';
   String get copyPrivacyUrlBtn =>
       isTr ? 'Bağlantıyı Kopyala' : 'Copy Link';
   String get privacyUrlCopiedMsg => isTr

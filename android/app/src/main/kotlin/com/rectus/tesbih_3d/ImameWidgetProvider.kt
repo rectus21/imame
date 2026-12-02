@@ -192,7 +192,7 @@ class ImameWidgetProvider : AppWidgetProvider() {
             val lang = prefs.getString(KEY_LANGUAGE_CODE, "tr") ?: "tr"
 
             val views = RemoteViews(context.packageName, R.layout.imame_widget)
-            views.setTextViewText(R.id.widget_brand, "İMAME")
+            views.setTextViewText(R.id.widget_brand, "TesbihEl")
             views.setTextViewText(R.id.widget_dhikr_title, dhikrTitle)
             if (dhikrArabic.isBlank()) {
                 views.setViewVisibility(R.id.widget_dhikr_arabic, View.GONE)

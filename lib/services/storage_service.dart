@@ -101,7 +101,7 @@ class TesbihSavedState {
   static TesbihSavedState fromBackupJson(Map<String, dynamic> map) {
     final appTag = map['app'];
     if (appTag != null && appTag != 'imame') {
-      throw const FormatException('Not an Imame backup');
+      throw const FormatException('Not a TesbihEl backup');
     }
     if (!map.containsKey('beadCount') &&
         !map.containsKey('lifetimeCount') &&

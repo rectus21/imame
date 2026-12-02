@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate photorealistic jewelry-grade 3D GLBs, seamless macro stone textures,
-imame base textures, and dramatic chiaroscuro KTX1 studio IBL for Imame.
+imame base textures, and dramatic chiaroscuro KTX1 studio IBL for TesbihEl.
 """
 
 import io
@@ -141,7 +141,7 @@ def build_glb(
         material["extensions"] = extensions
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "Imame-JewelryGenerator"},
+        "asset": {"version": "2.0", "generator": "TesbihEl-JewelryGenerator"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],

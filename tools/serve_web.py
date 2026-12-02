@@ -32,7 +32,7 @@ def main():
         sys.exit(1)
     handler = functools.partial(CoopCoepHandler, directory=WEB_DIR)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    print(f"Serving Imame 3D at http://127.0.0.1:{port} (COOP/COEP enabled)")
+    print(f"Serving TesbihEl 3D at http://127.0.0.1:{port} (COOP/COEP enabled)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

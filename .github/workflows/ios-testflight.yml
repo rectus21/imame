@@ -81,7 +81,7 @@ jobs:
       - name: Upload Signed IPA Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: Imame-ios-signed-ipa
+          name: TesbihEl-ios-signed-ipa
           path: build/ios/ipa/*.ipa
           if-no-files-found: error
 
