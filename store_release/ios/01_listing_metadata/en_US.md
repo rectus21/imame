@@ -2,7 +2,7 @@
 
 ## App Name (max 30 chars)
 ```
-TesbihEl – 3D Tasbih & Dhikr Counter
+TesbihEl: 3D Tasbih Counter
 ```
 
 ## Subtitle (28 / 30 chars)

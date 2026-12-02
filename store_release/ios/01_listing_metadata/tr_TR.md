@@ -2,7 +2,7 @@
 
 ## Uygulama Adı (App Name — en fazla 30 karakter)
 ```
-TesbihEl – 3D Tesbih & Zikirmatik
+TesbihEl: 3D Tesbih Zikirmatik
 ```
 
 ## Alt Başlık (Subtitle — 26 / 30 karakter)
