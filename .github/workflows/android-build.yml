@@ -53,6 +53,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: Imame-android-release-apk
+          name: TesbihEl-android-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error

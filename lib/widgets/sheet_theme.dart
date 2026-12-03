@@ -15,7 +15,9 @@ abstract final class ImameSheetTheme {
 
   static const AnimationStyle sheetAnimationStyle = AnimationStyle(
     duration: Duration(milliseconds: 360),
-    reverseDuration: Duration(milliseconds: 240),
+    // Kept short: while a sheet animates out its modal barrier still absorbs
+    // pointers, so a long exit makes the next tap after closing look "lost".
+    reverseDuration: Duration(milliseconds: 160),
     curve: drawerCurve,
     reverseCurve: Curves.easeInCubic,
   );

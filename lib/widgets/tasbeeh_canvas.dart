@@ -9,6 +9,80 @@ import '../services/tesbih_physics.dart';
 import '../services/tilt_service.dart';
 
 /// Pre-compiled bundle of the 4 analytic GLSL fragment shaders.
+/// Stable pseudo-random value in [0, 1) for a bead slot. Depends only on the
+/// slot index, so a bead keeps its pattern while it slides or spins.
+final Stopwatch _tasselStopwatch = Stopwatch()..start();
+
+/// Seconds, wrapped so float precision in the shader stays good.
+double _tasselClock() =>
+    (_tasselStopwatch.elapsedMicroseconds / 1e6) % 600.0;
+
+double beadSeedFor(int slotIndex) {
+  final x = math.sin((slotIndex + 1) * 12.9898) * 43758.5453;
+  return x - x.floorToDouble();
+}
+
+/// Shader material index of a stone theme (shared with the bead previews).
+double beadMaterialIdFor(String themeId) {
+  switch (themeId) {
+    case 'oltu':
+      return 0.0;
+    case 'yesim':
+      return 2.0;
+    case 'bal_kehribar':
+      return 3.0;
+    case 'damla_kehribar':
+      return 4.0;
+    case 'kuka':
+      return 5.0;
+    case 'lapis':
+      return 6.0;
+    case 'akik':
+      return 7.0;
+    case 'firuze':
+      return 8.0;
+    case 'kaplan_gozu':
+      return 9.0;
+    case 'sedef':
+      return 10.0;
+    case 'ametist':
+      return 11.0;
+    case 'pelesenk':
+      return 12.0;
+    case 'visne_kehribar':
+      return 13.0;
+    case 'malakit':
+      return 14.0;
+    case 'gumus':
+      return 15.0;
+    case 'saf_altin':
+      return 16.0;
+    case 'kehribar':
+    default:
+      return 1.0;
+  }
+}
+
+/// Cord colour: the explicit choice or the tassel style default.
+List<double> cordRgbFor(CordColorOption cordColor, TasselStyle tasselStyle) {
+  final overrideRgb = cordColor.rgb;
+  if (overrideRgb != null) return overrideRgb;
+  switch (tasselStyle) {
+    case TasselStyle.goldSystem:
+      return const [0.46, 0.36, 0.16];
+    case TasselStyle.silk:
+    case TasselStyle.ipekKamci:
+    case TasselStyle.boncuklu:
+      return const [0.16, 0.16, 0.18];
+    case TasselStyle.sirma:
+      return const [0.46, 0.36, 0.16];
+    case TasselStyle.engravedMetal:
+      return const [0.44, 0.42, 0.38];
+    case TasselStyle.silverKazaz:
+      return const [0.40, 0.42, 0.46];
+  }
+}
+
 class TasbeehShaders {
   TasbeehShaders({
     required this.cordProgram,
@@ -125,8 +199,10 @@ class TasbeehCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return CustomPaint(
       painter: _TasbeehPainter(
+        reduceMotion: reduceMotion,
         shaders: shaders,
         physics: physics,
         repaint: repaint,
@@ -155,6 +231,7 @@ class _TasbeehPainter extends CustomPainter {
   _TasbeehPainter({
     required this.shaders,
     required this.physics,
+    required this.reduceMotion,
     required Listenable repaint,
     required this.theme,
     required this.engraving,
@@ -175,6 +252,7 @@ class _TasbeehPainter extends CustomPainter {
 
   final TasbeehShaders shaders;
   final TesbihPhysics physics;
+  final bool reduceMotion;
   final TesbihTheme theme;
   final EngravingConfig engraving;
   final TasselStyle tasselStyle;
@@ -191,45 +269,7 @@ class _TasbeehPainter extends CustomPainter {
   final ui.Image glyphMaskImage;
   final ui.Image? backdropImage;
 
-  double get _materialId {
-    switch (theme.id) {
-      case 'oltu':
-        return 0.0;
-      case 'yesim':
-        return 2.0;
-      case 'bal_kehribar':
-        return 3.0;
-      case 'damla_kehribar':
-        return 4.0;
-      case 'kuka':
-        return 5.0;
-      case 'lapis':
-        return 6.0;
-      case 'akik':
-        return 7.0;
-      case 'firuze':
-        return 8.0;
-      case 'kaplan_gozu':
-        return 9.0;
-      case 'sedef':
-        return 10.0;
-      case 'ametist':
-        return 11.0;
-      case 'pelesenk':
-        return 12.0;
-      case 'visne_kehribar':
-        return 13.0;
-      case 'malakit':
-        return 14.0;
-      case 'gumus':
-        return 15.0;
-      case 'saf_altin':
-        return 16.0;
-      case 'kehribar':
-      default:
-        return 1.0;
-    }
-  }
+  double get _materialId => beadMaterialIdFor(theme.id);
 
   List<double> _lerpRgb01(List<int> a, List<int> b, double t) => [
         (a[0] + (b[0] - a[0]) * t) / 255.0,
@@ -237,19 +277,14 @@ class _TasbeehPainter extends CustomPainter {
         (a[2] + (b[2] - a[2]) * t) / 255.0,
       ];
 
-  List<double> get _cordRgb {
+  List<double> get _cordRgb => cordRgbFor(cordColor, tasselStyle);
+
+  /// Silk tassel colour: follows the chosen cord colour; with the automatic
+  /// cord it falls back to the deep burgundy swatch rather than near-black.
+  List<double> get _silkRgb {
     final overrideRgb = cordColor.rgb;
     if (overrideRgb != null) return overrideRgb;
-    switch (tasselStyle) {
-      case TasselStyle.goldSystem:
-        return const [0.46, 0.36, 0.16];
-      case TasselStyle.silk:
-        return const [0.16, 0.16, 0.18];
-      case TasselStyle.engravedMetal:
-        return const [0.44, 0.42, 0.38];
-      case TasselStyle.silverKazaz:
-        return const [0.40, 0.42, 0.46];
-    }
+    return const [0.486, 0.153, 0.169];
   }
 
   List<double> get _causticTintRgb {
@@ -411,6 +446,7 @@ class _TasbeehPainter extends CustomPainter {
         ..setFloat(25, lCol[0])
         ..setFloat(26, lCol[1])
         ..setFloat(27, lCol[2])
+        ..setFloat(28, beadSeedFor(b.slotIndex))
         ..setImageSampler(0, stoneImage);
 
       canvas.drawRect(
@@ -428,6 +464,11 @@ class _TasbeehPainter extends CustomPainter {
     if (tassel != null) {
       final tasselLayer = shaders._tasselLayer;
       final tasselShader = tasselLayer.shader;
+      final silkRgb = _silkRgb;
+      final beadRgb = [
+        for (final c in theme.stoneBaseRgb)
+          (c / 255.0 * 1.35 + 0.06).clamp(0.0, 1.0),
+      ];
       tasselShader
         ..setFloat(0, size.width)
         ..setFloat(1, size.height)
@@ -443,14 +484,39 @@ class _TasbeehPainter extends CustomPainter {
         ..setFloat(11, lDir[2])
         ..setFloat(12, lCol[0])
         ..setFloat(13, lCol[1])
-        ..setFloat(14, lCol[2]);
+        ..setFloat(14, lCol[2])
+        ..setFloat(15, reduceMotion ? 0.0 : _tasselClock())
+        ..setFloat(16, reduceMotion ? 0.0 : tassel.angleVel)
+        ..setFloat(17, silkRgb[0])
+        ..setFloat(18, silkRgb[1])
+        ..setFloat(19, silkRgb[2])
+        ..setFloat(20, beadRgb[0])
+        ..setFloat(21, beadRgb[1])
+        ..setFloat(22, beadRgb[2]);
 
+      // Dynamic rect: bounding box of the tassel's local box (|x| <= 0.5,
+      // -0.05 <= y <= 1.56 in scale units) rotated by the current angle.
+      final ca = math.cos(tassel.angle);
+      final sa = math.sin(tassel.angle);
+      var minX = double.infinity, maxX = -double.infinity;
+      var minY = double.infinity, maxY = -double.infinity;
+      for (final lx in const [-0.5, 0.5]) {
+        for (final ly in const [-0.05, 1.56]) {
+          final dx = lx * ca - ly * sa;
+          final dy = lx * sa + ly * ca;
+          if (dx < minX) minX = dx;
+          if (dx > maxX) maxX = dx;
+          if (dy < minY) minY = dy;
+          if (dy > maxY) maxY = dy;
+        }
+      }
+      final k = tassel.scale;
       canvas.drawRect(
-        Rect.fromLTWH(
-          tassel.pivotX - tassel.scale * 0.65,
-          tassel.pivotY - 12.0,
-          tassel.scale * 1.30,
-          tassel.scale * 1.54,
+        Rect.fromLTRB(
+          tassel.pivotX + minX * k - 2.0,
+          tassel.pivotY + minY * k - 2.0,
+          tassel.pivotX + maxX * k + 2.0,
+          tassel.pivotY + maxY * k + 2.0,
         ),
         tasselLayer.paint,
       );
@@ -505,6 +571,7 @@ class _TasbeehPainter extends CustomPainter {
   bool shouldRepaint(covariant _TasbeehPainter oldDelegate) =>
       oldDelegate.shaders != shaders ||
       oldDelegate.physics != physics ||
+      oldDelegate.reduceMotion != reduceMotion ||
       oldDelegate.theme.id != theme.id ||
       oldDelegate.engraving != engraving ||
       oldDelegate.tasselStyle != tasselStyle ||

@@ -60,19 +60,47 @@ enum StudioBackdrop {
     swatchColor: Color(0xFF040404),
     shaderIndex: 1.0,
   ),
+  goldenSmoke(
+    id: 'altin_duman',
+    labelTr: 'Altın Duman',
+    labelEn: 'Golden Smoke',
+    swatchColor: Color(0xFF1A0E03),
+    shaderIndex: 12.0,
+  ),
+  lanternGlow(
+    id: 'kandil_bokeh',
+    labelTr: 'Kandil Işığı',
+    labelEn: 'Lantern Glow',
+    swatchColor: Color(0xFF291404),
+    shaderIndex: 13.0,
+  ),
+  woodenArch(
+    id: 'ahsap_kemer',
+    labelTr: 'Ahşap Kemer',
+    labelEn: 'Wooden Arch',
+    swatchColor: Color(0xFF431E08),
+    shaderIndex: 14.0,
+  ),
   walnut(
     id: 'walnut',
     labelTr: 'Ceviz Masa',
     labelEn: 'Walnut Desk',
-    swatchColor: Color(0xFF422312),
-    shaderIndex: 2.0,
+    swatchColor: Color(0xFF271308),
+    shaderIndex: 10.0,
   ),
   marble(
     id: 'marble',
     labelTr: 'Koyu Mermer',
     labelEn: 'Dark Marble',
-    swatchColor: Color(0xFF282D38),
-    shaderIndex: 3.0,
+    swatchColor: Color(0xFF191816),
+    shaderIndex: 11.0,
+  ),
+  slate(
+    id: 'arduvaz',
+    labelTr: 'Arduvaz Taş',
+    labelEn: 'Slate',
+    swatchColor: Color(0xFF222324),
+    shaderIndex: 15.0,
   ),
   cini(
     id: 'cini',
@@ -115,6 +143,20 @@ enum StudioBackdrop {
     labelEn: 'Dawn Sky',
     swatchColor: Color(0xFF8C3B5E),
     shaderIndex: 9.0,
+  ),
+  istanbulNight(
+    id: 'istanbul_gece',
+    labelTr: 'İstanbul Gecesi',
+    labelEn: 'Istanbul Night',
+    swatchColor: Color(0xFF110F12),
+    shaderIndex: 16.0,
+  ),
+  cognacLeather(
+    id: 'deri',
+    labelTr: 'Konyak Deri',
+    labelEn: 'Cognac Leather',
+    swatchColor: Color(0xFF330F04),
+    shaderIndex: 17.0,
   );
 
   const StudioBackdrop({
@@ -330,6 +372,24 @@ enum TasselStyle {
     labelTr: 'İşlemeli Metal',
     labelEn: 'Engraved Metal',
     swatchColor: Color(0xFFC9B48B),
+  ),
+  sirma(
+    id: 'sirma',
+    labelTr: 'Sırma Püskül',
+    labelEn: 'Gold Thread',
+    swatchColor: Color(0xFFD9A93C),
+  ),
+  ipekKamci(
+    id: 'ipek_kamci',
+    labelTr: 'İpek Kamçı',
+    labelEn: 'Silk Whip',
+    swatchColor: Color(0xFF8E2E36),
+  ),
+  boncuklu(
+    id: 'boncuklu',
+    labelTr: 'Boncuklu Püskül',
+    labelEn: 'Beaded Tassel',
+    swatchColor: Color(0xFF3F6E8C),
   );
 
   const TasselStyle({
@@ -353,7 +413,8 @@ enum TasselStyle {
 enum TasselTip {
   drop(id: 'drop', labelTr: 'Klasik Damla', labelEn: 'Classic Drop'),
   crescentStar(id: 'crescent_star', labelTr: 'Ay-Yıldız', labelEn: 'Crescent & Star'),
-  tulip(id: 'tulip', labelTr: 'Osmanlı Lalesi', labelEn: 'Ottoman Tulip');
+  tulip(id: 'tulip', labelTr: 'Osmanlı Lalesi', labelEn: 'Ottoman Tulip'),
+  inci(id: 'inci', labelTr: 'İnci Uç', labelEn: 'Pearl Tip');
 
   const TasselTip({
     required this.id,
@@ -836,6 +897,18 @@ class DhikrItem {
   final String meaningEn;
   final int targetPerRound;
   final bool isCustom;
+
+  /// Position inside the current target cycle for a running [total].
+  int cycleProgress(int total) =>
+      targetPerRound > 0 ? total % targetPerRound : total;
+
+  /// Whole target cycles finished by [total].
+  int cyclesDone(int total) =>
+      targetPerRound > 0 ? total ~/ targetPerRound : 0;
+
+  /// True when [total] has just reached a target boundary (never at 0).
+  bool completesAt(int total) =>
+      targetPerRound > 0 && total > 0 && total % targetPerRound == 0;
 
   String title(AppLanguage lang) => lang == AppLanguage.tr ? titleTr : titleEn;
   String meaning(AppLanguage lang) =>

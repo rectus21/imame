@@ -12,7 +12,7 @@
     "iap_reachable_by_reviewer": "n/a - no in-app purchases, subscriptions, or external payment flows"
   },
   "notes": {
-    "demo_account": "İmame operates offline without authentication.",
+    "demo_account": "TesbihEl operates offline without authentication.",
     "live_backend": "All shaders, textures, audio WAVs, and preferences run locally on device.",
     "privacy_labels_match_runtime": "App Store Privacy set to Data Not Collected; matches PrivacyInfo.xcprivacy.",
     "iap_reachable_by_reviewer": "Completely free app with zero ads or in-app purchases."

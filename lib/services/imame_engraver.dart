@@ -57,10 +57,24 @@ class ImameEngraver {
         return 'assets/textures/bg_turkuaz_cini.jpg';
       case StudioBackdrop.fajrSky:
         return 'assets/textures/bg_fecir.jpg';
+      case StudioBackdrop.walnut:
+        return 'assets/textures/bg_ceviz.jpg';
+      case StudioBackdrop.marble:
+        return 'assets/textures/bg_mermer.jpg';
+      case StudioBackdrop.goldenSmoke:
+        return 'assets/textures/bg_altin_duman.jpg';
+      case StudioBackdrop.lanternGlow:
+        return 'assets/textures/bg_kandil_bokeh.jpg';
+      case StudioBackdrop.woodenArch:
+        return 'assets/textures/bg_ahsap_kemer.jpg';
+      case StudioBackdrop.slate:
+        return 'assets/textures/bg_arduvaz.jpg';
+      case StudioBackdrop.istanbulNight:
+        return 'assets/textures/bg_istanbul_gece.jpg';
+      case StudioBackdrop.cognacLeather:
+        return 'assets/textures/bg_deri.jpg';
       case StudioBackdrop.velvet:
       case StudioBackdrop.oled:
-      case StudioBackdrop.walnut:
-      case StudioBackdrop.marble:
         return null;
     }
   }
@@ -105,22 +119,37 @@ class ImameEngraver {
     return image;
   }
 
+  /// Themes that ship a dedicated 1024px albedo (JPEG) instead of one of the
+  /// shared macro textures.
+  static const Set<String> dedicatedStoneThemes = {
+    'akik',
+    'ametist',
+    'bal_kehribar',
+    'damla_kehribar',
+    'firuze',
+    'kaplan_gozu',
+    'kehribar',
+    'kuka',
+    'lapis',
+    'malakit',
+    'oltu',
+    'pelesenk',
+    'sedef',
+    'visne_kehribar',
+    'yesim',
+  };
+
+  /// Asset path of the stone texture used for [themeId].
+  static String stoneTexturePath(String themeId, {bool agedPatina = false}) {
+    if (dedicatedStoneThemes.contains(themeId)) {
+      return 'assets/textures/${themeId}_albedo.jpg';
+    }
+    final assetTheme = _textureThemeKey(themeId);
+    return 'assets/textures/${assetTheme}_imame_${agedPatina ? "patina" : "base"}.png';
+  }
+
   static String _textureThemeKey(String themeId) {
     switch (themeId) {
-      case 'bal_kehribar':
-      case 'damla_kehribar':
-      case 'visne_kehribar':
-      case 'kuka':
-      case 'akik':
-      case 'kaplan_gozu':
-      case 'pelesenk':
-        return 'kehribar';
-      case 'lapis':
-      case 'firuze':
-      case 'sedef':
-      case 'ametist':
-      case 'malakit':
-        return 'yesim';
       case 'gumus':
       case 'saf_altin':
         return 'oltu';
@@ -136,16 +165,13 @@ class ImameEngraver {
     if (_disposed) {
       throw StateError('ImameEngraver has been disposed');
     }
-    final assetTheme = _textureThemeKey(themeId);
-    final key = '${assetTheme}_${agedPatina ? "patina" : "base"}';
+    final path = stoneTexturePath(themeId, agedPatina: agedPatina);
+    final key = path;
     final existing = _stoneTextureCache[key];
     if (existing != null) return existing;
     final pending = _stoneTextureLoads[key];
     if (pending != null) return pending;
 
-    final path = agedPatina
-        ? 'assets/textures/${assetTheme}_imame_patina.png'
-        : 'assets/textures/${assetTheme}_imame_base.png';
     final load = _loadAndCacheStone(key, path);
     _stoneTextureLoads[key] = load;
     try {

@@ -1,3 +1,5 @@
+import '../services/dhikr_history.dart' show StatsPeriod;
+
 enum AppLanguage {
   tr('tr', 'Türkçe'),
   en('en', 'English');
@@ -16,7 +18,7 @@ class AppStrings {
 
   bool get isTr => lang == AppLanguage.tr;
 
-  String get appTitle => isTr ? 'İmame' : 'Imame';
+  String get appTitle => 'TesbihEl';
   String get loadingLabel =>
       isTr ? 'TESBİH HAZIRLANIYOR' : 'PREPARING TASBEEH';
   String get roundUnit => isTr ? 'TUR' : 'ROUND';
@@ -35,6 +37,8 @@ class AppStrings {
 
   // Bottom bar
   String get studioButton => isTr ? 'Atölye' : 'Studio';
+  String get inspectClosely => isTr ? 'Yakından incele' : 'Inspect closely';
+  String get exitShowcaseTooltip => isTr ? 'Vitrinden çık' : 'Exit showcase';
   String get imameButton => isTr ? 'İmame' : 'Imame';
   String get pocketModeTooltip =>
       isTr ? 'Cep Modu (Ekranı Karart)' : 'Pocket Mode (Blackout)';
@@ -51,6 +55,46 @@ class AppStrings {
   String get soundOff => isTr ? 'SESSİZ' : 'MUTED';
   String get reset => isTr ? 'SIFIRLA' : 'RESET';
   String get resetConfirm => isTr ? 'EMİN MİSİN?' : 'CONFIRM?';
+
+  // Quick access bar (concept A)
+  String get quickZikir => isTr ? 'Zikir' : 'Dhikr';
+  String get quickStudio => isTr ? 'Atölye' : 'Studio';
+  String get quickStats => isTr ? 'İstatistik' : 'Stats';
+  String get quickSettings => isTr ? 'Ayarlar' : 'Settings';
+  String get undoButton => isTr ? 'Geri Al' : 'Undo';
+  String get resetButton => isTr ? 'Sıfırla' : 'Reset';
+  String get resetArmedLabel => isTr ? 'Emin misin?' : 'Sure?';
+  String resetArmedHint(int total) => isTr
+      ? 'Tekrar dokun: $total sayım sıfırlanacak'
+      : 'Tap again: $total counts will be reset';
+  String get studioSheetTitle => isTr ? 'Atölye' : 'Studio';
+  String get studioSheetSubtitle => isTr
+      ? 'Tesbihinizi zevkinize göre tasarlayın.'
+      : 'Design your tasbeeh to your taste.';
+  String get favoritesTitle => isTr ? 'Favorilerim' : 'My Favorites';
+  String get favoritesAdd => isTr ? 'Favorilere ekle' : 'Add to favorites';
+  String get favoritesHint =>
+      isTr ? 'Beğendiğin tasarımı kaydet' : 'Save a design you like';
+  String get favoritesAdded =>
+      isTr ? 'Favorilere eklendi' : 'Added to favorites';
+  String get favoritesDuplicate => isTr
+      ? 'Bu tasarım zaten favorilerinde'
+      : 'This design is already a favorite';
+  String favoritesFull(int max) => isTr
+      ? 'Favori sınırına ulaştın ($max)'
+      : 'Favorites limit reached ($max)';
+  String get favoritesDeleteTitle =>
+      isTr ? 'Favoriden çıkarılsın mı?' : 'Remove from favorites?';
+  String get favoritesDelete => isTr ? 'Çıkar' : 'Remove';
+  String get favoritesRemove =>
+      isTr ? 'Favoriden çıkar' : 'Remove from favorites';
+  String get favoritesRename => isTr ? 'Yeniden adlandır' : 'Rename';
+  String get favoritesNameTitle =>
+      isTr ? 'Favoriye ad ver' : 'Name this favorite';
+  String get favoritesSave => isTr ? 'Kaydet' : 'Save';
+  String get favoritesMenuTooltip => isTr ? 'Seçenekler' : 'Options';
+  String get favoritesCancel => isTr ? 'Vazgeç' : 'Cancel';
+  String get statsSheetTitle => isTr ? 'İSTATİSTİK' : 'STATISTICS';
 
   String get themePickerClose => isTr ? 'Kapat' : 'Close';
   String get railTabStone => isTr ? 'Taş' : 'Stone';
@@ -150,6 +194,68 @@ class AppStrings {
   String get statsTitle => isTr ? 'ZİKİR & PATİNA ÖZETİ' : 'DHIKR & PATINA STATS';
   String get todayLabel => isTr ? 'Bugün' : 'Today';
   String get sevenDaysLabel => isTr ? '7 Gün' : '7 Days';
+  // Statistics explorer
+  String get periodDay => isTr ? 'Gün' : 'Day';
+  String get periodWeek => isTr ? 'Hafta' : 'Week';
+  String get periodMonth => isTr ? 'Ay' : 'Month';
+  String get prevPeriodTip => isTr ? 'Önceki dönem' : 'Previous period';
+  String get nextPeriodTip => isTr ? 'Sonraki dönem' : 'Next period';
+  String get yesterdayLabel => isTr ? 'Dün' : 'Yesterday';
+  String get thisWeekLabel => isTr ? 'Bu hafta' : 'This week';
+  String get thisMonthLabel => isTr ? 'Bu ay' : 'This month';
+  String get pullsUnit => isTr ? 'çekiş' : 'pulls';
+  String get statsEmpty => isTr
+      ? 'Bu dönemde zikir kaydı yok'
+      : 'No dhikr recorded in this period';
+  String get byDhikrLabel => isTr ? 'ZİKİR DAĞILIMI' : 'BY DHIKR';
+  String get legacyDhikrLabel => isTr
+      ? 'Önceki kayıtlar (zikir belirtilmemiş)'
+      : 'Earlier records (dhikr not tracked)';
+  String vsPrevious(int percent, StatsPeriod p) {
+    final sign = percent > 0 ? '+' : '';
+    final tail = switch (p) {
+      StatsPeriod.day => isTr ? 'düne göre' : 'vs yesterday',
+      StatsPeriod.week => isTr ? 'geçen haftaya göre' : 'vs last week',
+      StatsPeriod.month => isTr ? 'geçen aya göre' : 'vs last month',
+    };
+    return '$sign$percent% $tail';
+  }
+
+  List<String> get monthNames => isTr
+      ? const [
+          'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz',
+          'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+        ]
+      : const [
+          'January', 'February', 'March', 'April', 'May', 'June', 'July',
+          'August', 'September', 'October', 'November', 'December',
+        ];
+  List<String> get monthShort => isTr
+      ? const [
+          'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl',
+          'Eki', 'Kas', 'Ara',
+        ]
+      : const [
+          'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep',
+          'Oct', 'Nov', 'Dec',
+        ];
+  // Monday first
+  List<String> get weekdayShort => isTr
+      ? const ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
+      : const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  /// 1240 -> "1.240" (tr) / "1,240" (en)
+  String formatNumber(int n) {
+    final sep = isTr ? '.' : ',';
+    final raw = n.abs().toString();
+    final b = StringBuffer();
+    for (var i = 0; i < raw.length; i++) {
+      if (i > 0 && (raw.length - i) % 3 == 0) b.write(sep);
+      b.write(raw[i]);
+    }
+    return n < 0 ? '-$b' : b.toString();
+  }
+
   String get lifetimeLabel => isTr ? 'Toplam' : 'Total';
   String get patinaLevelLabel => isTr ? 'Patina' : 'Patina';
   String lifetimeStats(int count) => isTr
@@ -166,8 +272,8 @@ class AppStrings {
       ? 'Kişisel veri toplanmaz; sayaç ve tema ayarları yalnızca cihazda saklanır.'
       : 'No personal data collected; counts and settings stay strictly on-device.';
   String get privacyPolicyBody => isTr
-      ? 'İmame tamamen çevrimdışı çalışır. Hesap, reklam, analitik veya konum izni kullanmaz; zikir sayıları ve tasarım tercihleri yalnızca kendi cihazınızda saklanır.\n\nYayın adresi:\n$privacyPolicyUrl'
-      : 'İmame runs 100% offline with zero ads, analytics, or account tracking. Dhikr counts and craft preferences remain strictly on your device.\n\nPublished URL:\n$privacyPolicyUrl';
+      ? 'TesbihEl tamamen çevrimdışı çalışır. Hesap, reklam, analitik veya konum izni kullanmaz; zikir sayıları ve tasarım tercihleri yalnızca kendi cihazınızda saklanır.\n\nYayın adresi:\n$privacyPolicyUrl'
+      : 'TesbihEl runs 100% offline with zero ads, analytics, or account tracking. Dhikr counts and craft preferences remain strictly on your device.\n\nPublished URL:\n$privacyPolicyUrl';
   String get copyPrivacyUrlBtn =>
       isTr ? 'Bağlantıyı Kopyala' : 'Copy Link';
   String get privacyUrlCopiedMsg => isTr
@@ -199,6 +305,9 @@ class AppStrings {
   String get backupErrorMsg => isTr
       ? 'Geçersiz JSON yedeği. Mevcut veriler korundu.'
       : 'Invalid JSON backup. Current data kept safe.';
+  String get backupCopyErrorMsg => isTr
+      ? 'Yedek panoya kopyalanamadı. Tekrar deneyin.'
+      : 'Could not copy the backup to the clipboard. Try again.';
 
   // Toast micro-feedback
   String roundCompletedToast(int round, {String? nextStageTitle}) => isTr
@@ -209,6 +318,15 @@ class AppStrings {
           ? 'Round $round · $nextStageTitle'
           : 'Round $round Complete');
   String get counterResetToast => isTr ? 'Sayaç sıfırlandı' : 'Counter reset';
+  String customTargetReachedToast(String title, int target, int cycles) => isTr
+      ? (cycles > 1
+          ? 'Hedef tamamlandı · $title · $cycles. tekrar'
+          : 'Hedef tamamlandı · $title ($target)')
+      : (cycles > 1
+          ? 'Target reached · $title · cycle $cycles'
+          : 'Target reached · $title ($target)');
+  String get customTitleRequired =>
+      isTr ? 'Zikre bir ad verin.' : 'Give the dhikr a name.';
   String customDhikrAddedToast(String title) =>
       isTr ? '$title eklendi' : '$title added';
   String tesbihatStageToast(String stageTitle) =>

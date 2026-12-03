@@ -7,22 +7,28 @@ import 'package:flutter/services.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/engraving_config.dart';
+import '../models/favorite_design.dart';
 import '../models/tesbih_theme.dart';
+import '../services/dhikr_history.dart';
 import '../services/home_widget_service.dart';
 import '../services/imame_engraver.dart';
-import '../services/serial_task_queue.dart';
+import '../services/counter_sync.dart';
 import '../services/sound_haptic_service.dart';
 import '../services/storage_service.dart';
 import '../services/tesbih_physics.dart';
 import '../services/tilt_service.dart';
+import '../widgets/bead_preview.dart';
+import '../widgets/counter_actions.dart';
 import '../widgets/dhikr_picker_sheet.dart';
 import '../widgets/engraving_sheet.dart';
+import '../widgets/fit_title.dart';
 import '../widgets/imame_toast.dart';
 import '../widgets/nefes_ring.dart';
 import '../widgets/pocket_mode_overlay.dart';
-import '../widgets/rolling_counter.dart';
+import '../widgets/quick_bar.dart';
 import '../widgets/settings_sheet.dart';
 import '../widgets/sheet_theme.dart';
+import '../widgets/stats_sheet.dart';
 import '../widgets/studio_rail.dart';
 import '../widgets/tasbeeh_canvas.dart';
 import '../widgets/tesbihat_guide_sheet.dart';
@@ -45,7 +51,8 @@ class _TesbihScreenState extends State<TesbihScreen>
   final TiltService _tilt = TiltService();
   final FocusNode _focusNode = FocusNode();
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
-  final SerialTaskQueue _counterWriteQueue = SerialTaskQueue();
+  late final CounterSync _sync =
+      CounterSync(storage: _storage, homeWidget: _homeWidget);
 
   late TesbihPhysics _physics;
   TesbihTheme _theme = TesbihTheme.all.first;
@@ -67,8 +74,11 @@ class _TesbihScreenState extends State<TesbihScreen>
   bool _tiltLightEnabled = true;
   bool _volumeKeyCountEnabled = true;
   Map<String, int> _dailyCounts = {};
+  DhikrHistory _history = DhikrHistory.empty;
 
   TasbeehShaders? _shaders;
+  BeadPreviewCache? _previews;
+  List<FavoriteDesign> _favorites = const [];
   ui.Image? _stoneImage;
   ui.Image? _glyphMaskImage;
   ui.Image? _backdropImage;
@@ -83,13 +93,17 @@ class _TesbihScreenState extends State<TesbihScreen>
   bool _showcaseMode = false;
   bool _resetArmed = false;
   bool _zenHidden = false;
-  bool _studioRailOpen = false;
+  bool _studioRailOpen = false; // true while the Atölye sheet is open
+  bool _pendingImameSheet = false;
+  bool _pendingShowcase = false;
+  QuickBarTab _quickActive = QuickBarTab.zikir;
   bool _tasselTabFocused = false;
   bool _pocketMode = false;
   int _scaledSheetDepth = 0;
   bool get _backdropScaled => _scaledSheetDepth > 0;
   int _guideStepIndex = 0;
   int _sessionSteps = 0;
+  int _bootTaps = 0; // taps made while the saved state was still loading
   Timer? _resetArmTimer;
   Timer? _zenIdleTimer;
   Timer? _zenWakeTimer;
@@ -122,6 +136,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     final roundCount = _physics.round;
     final lifetimeCount = _physics.lifetimeCount;
     final dailyCounts = Map<String, int>.from(_dailyCounts);
+    final history = _history;
     final widgetSnapshot = WidgetSnapshot.fromAppState(
       dhikr: _dhikr,
       beadCount: beadCount,
@@ -133,29 +148,52 @@ class _TesbihScreenState extends State<TesbihScreen>
       hapticsEnabled: _audio.hapticsEnabled,
       accentColor: _theme.inkAccent,
     );
-    await _counterWriteQueue.add(() async {
-      await _storage.saveCounterSnapshot(
+    await _sync.saveSnapshot(
+      CounterPersist(
         beadCount: beadCount,
         roundCount: roundCount,
         lifetimeCount: lifetimeCount,
         dailyCounts: dailyCounts,
-      );
-      await _homeWidget.syncSnapshot(widgetSnapshot);
-    });
+        history: history,
+      ),
+      widget: widgetSnapshot,
+    );
   }
 
   Future<void> _syncPendingWidgetDelta() async {
-    final delta = await _homeWidget.consumePendingDelta();
-    if (delta <= 0 || !mounted) return;
-    final key = StorageService.dateKey(DateTime.now());
-    final updatedDaily = Map<String, int>.from(_dailyCounts);
-    updatedDaily[key] = (updatedDaily[key] ?? 0) + delta;
-
-    setState(() {
-      _physics.applyExternalDelta(delta);
-      _dailyCounts = updatedDaily;
-    });
-    await _pushWidgetSnapshot();
+    try {
+      final credited = await _sync.consumeWidgetDelta((delta) {
+        // Not mounted: throw so the taps stay claimed and are re-delivered
+        // (and recognised by their id) on the next launch.
+        if (!mounted) throw StateError('screen disposed');
+        final now = DateTime.now();
+        final key = StorageService.dateKey(now);
+        final updatedDaily = Map<String, int>.from(_dailyCounts);
+        updatedDaily[key] = (updatedDaily[key] ?? 0) + delta;
+        final updatedHistory = _history.record(
+          _dhikr.id,
+          now,
+          amount: delta,
+          titleTr: _dhikr.titleTr,
+          titleEn: _dhikr.titleEn,
+        );
+        setState(() {
+          _physics.applyExternalDelta(delta);
+          _dailyCounts = updatedDaily;
+          _history = updatedHistory;
+        });
+        return CounterPersist(
+          beadCount: _physics.count,
+          roundCount: _physics.round,
+          lifetimeCount: _physics.lifetimeCount,
+          dailyCounts: updatedDaily,
+          history: updatedHistory,
+        );
+      });
+      if (credited > 0 && mounted) await _pushWidgetSnapshot();
+    } catch (_) {
+      // Left in flight on purpose; retried on the next resume / launch.
+    }
   }
 
   Future<void> _boot() async {
@@ -177,18 +215,26 @@ class _TesbihScreenState extends State<TesbihScreen>
       )..setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
 
       final bootDailyCounts = Map<String, int>.from(saved.dailyCounts);
-      final pendingWidgetDelta = await _homeWidget.consumePendingDelta();
-      if (pendingWidgetDelta > 0) {
-        _physics.applyExternalDelta(pendingWidgetDelta);
+      var bootHistory = saved.history;
+      await _sync.consumeWidgetDelta((delta) {
+        _physics.applyExternalDelta(delta);
         final key = StorageService.dateKey(DateTime.now());
-        bootDailyCounts[key] = (bootDailyCounts[key] ?? 0) + pendingWidgetDelta;
-        await _storage.saveCounterSnapshot(
+        bootDailyCounts[key] = (bootDailyCounts[key] ?? 0) + delta;
+        bootHistory = bootHistory.record(
+          dhikr.id,
+          DateTime.now(),
+          amount: delta,
+          titleTr: dhikr.titleTr,
+          titleEn: dhikr.titleEn,
+        );
+        return CounterPersist(
           beadCount: _physics.count,
           roundCount: _physics.round,
           lifetimeCount: _physics.lifetimeCount,
           dailyCounts: bootDailyCounts,
+          history: bootHistory,
         );
-      }
+      });
 
       final patina = _physics.patinaProgress(enabled: saved.patinaEnabled);
       final results = await Future.wait([
@@ -224,7 +270,11 @@ class _TesbihScreenState extends State<TesbihScreen>
         _tiltLightEnabled = saved.tiltLightEnabled;
         _volumeKeyCountEnabled = saved.volumeKeyCountEnabled;
         _dailyCounts = bootDailyCounts;
+        _history = bootHistory;
         _shaders = results[0] as TasbeehShaders;
+        _previews =
+            BeadPreviewCache(shaders: _shaders!, engraver: _engraver);
+        _favorites = saved.favorites;
         _stoneImage = results[1] as ui.Image;
         _glyphMaskImage = results[2] as ui.Image;
         _backdropImage = results[3] as ui.Image?;
@@ -233,6 +283,9 @@ class _TesbihScreenState extends State<TesbihScreen>
 
       unawaited(_pushWidgetSnapshot());
       _ticker = createTicker(_onTick)..start();
+      for (; _bootTaps > 0; _bootTaps--) {
+        unawaited(_handleStepEvent(_physics.stepForward()));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -271,6 +324,7 @@ class _TesbihScreenState extends State<TesbihScreen>
     _zenIdleTimer?.cancel();
     _zenWakeTimer?.cancel();
     _ticker?.dispose();
+    _previews?.dispose();
     _shaders?.dispose();
     _paintTick.dispose();
     _focusNode.dispose();
@@ -339,7 +393,13 @@ class _TesbihScreenState extends State<TesbihScreen>
   }) async {
     if (event == null) return;
 
-    switch (event.type) {
+    // A custom dhikr has its own target: reaching it is its "round".
+    final total = event.roundCount * _physics.beadMode + event.beadCount;
+    final targetReached = _dhikr.isCustom &&
+        event.type != TesbihEventType.undone &&
+        _dhikr.completesAt(total);
+
+    switch (targetReached ? TesbihEventType.roundCompleted : event.type) {
       case TesbihEventType.beadCounted:
         unawaited(_audio.playBeadClick(_theme.id, intensity: intensity));
         break;
@@ -363,9 +423,18 @@ class _TesbihScreenState extends State<TesbihScreen>
       updatedDaily[key] = (updatedDaily[key] ?? 0) + 1;
     }
 
+    final nowTs = DateTime.now();
     setState(() {
       _resetArmed = false;
       _dailyCounts = updatedDaily;
+      _history = event.type == TesbihEventType.undone
+          ? _history.undo(_dhikr.id, nowTs)
+          : _history.record(
+              _dhikr.id,
+              nowTs,
+              titleTr: _dhikr.titleTr,
+              titleEn: _dhikr.titleEn,
+            );
     });
 
     _scheduleZenFadeOnStep();
@@ -376,7 +445,18 @@ class _TesbihScreenState extends State<TesbihScreen>
       unawaited(_refreshStoneTexture());
     }
 
-    if (event.type == TesbihEventType.roundCompleted && !_pocketMode) {
+    if (targetReached && !_pocketMode) {
+      _showToast(
+        AppStrings(_language).customTargetReachedToast(
+          _dhikr.title(_language),
+          _dhikr.targetPerRound,
+          _dhikr.cyclesDone(total),
+        ),
+        icon: Icons.auto_awesome_rounded,
+      );
+    } else if (event.type == TesbihEventType.roundCompleted &&
+        !_dhikr.isCustom &&
+        !_pocketMode) {
       final s = AppStrings(_language);
       final nextStage = _dhikr.id == 'tesbihat'
           ? TesbihatStage.forRound(event.roundCount).title(_language)
@@ -440,8 +520,18 @@ class _TesbihScreenState extends State<TesbihScreen>
       setState(() => _showcaseMode = false);
       _physics.setSpotlightMode(false);
     }
-    final event = _physics.stepForward();
-    unawaited(_handleStepEvent(event));
+    _countStep();
+  }
+
+  /// Counts one bead. While the saved state is still loading the physics is a
+  /// throwaway placeholder, so the step is remembered and replayed on the real
+  /// counter right after boot instead of being silently lost.
+  void _countStep() {
+    if (_initializing) {
+      if (_bootTaps < 33) _bootTaps++;
+      return;
+    }
+    unawaited(_handleStepEvent(_physics.stepForward()));
   }
 
   void _onKeyEvent(KeyEvent event) {
@@ -450,10 +540,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     if (key == LogicalKeyboardKey.escape) {
       if (_pocketMode) {
         _exitPocketMode();
-        return;
-      }
-      if (_studioRailOpen) {
-        _closeStudioRail();
         return;
       }
     }
@@ -467,8 +553,7 @@ class _TesbihScreenState extends State<TesbihScreen>
         setState(() => _showcaseMode = false);
         _physics.setSpotlightMode(false);
       }
-      final step = _physics.stepForward();
-      unawaited(_handleStepEvent(step));
+      _countStep();
     }
   }
 
@@ -507,7 +592,6 @@ class _TesbihScreenState extends State<TesbihScreen>
       _tasselStyle = nextTassel;
       _engraving = nextEng;
       _backdrop = nextBackdrop;
-      _physics.setBeadMode(33);
       _physics.setMaterialWeight(TesbihPhysics.materialWeightFor(goldTheme.id));
     });
 
@@ -524,7 +608,6 @@ class _TesbihScreenState extends State<TesbihScreen>
     }
 
     await _storage.saveTheme(goldTheme.id);
-    await _storage.saveBeadMode(33);
     await _storage.saveTassel(nextTassel, _tasselTip);
     await _storage.saveEngraving(nextEng);
     await _storage.saveCraftVisuals(
@@ -544,6 +627,43 @@ class _TesbihScreenState extends State<TesbihScreen>
         icon: Icons.auto_awesome_rounded,
       );
     }
+  }
+
+  /// Applies a saved favorite look in one go and persists it.
+  Future<void> _applyFavorite(FavoriteDesign fav) async {
+    final theme = TesbihTheme.byId(fav.themeId);
+    final nextEng =
+        _engraving.copyWith(metal: fav.metal, shape: fav.imameShape);
+    setState(() {
+      _theme = theme;
+      _tasselStyle = fav.tasselStyle;
+      _tasselTip = fav.tasselTip;
+      _engraving = nextEng;
+      _beadSize = fav.beadSize;
+      // The bead round (33/99) is how the user counts, not part of the look:
+      // applying a favorite must never change the mode or the count.
+      _physics.setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
+    });
+    unawaited(_selectCraftVisuals(
+      fav.atmosphere,
+      fav.backdrop,
+      fav.cordColor,
+      fav.cut,
+      fav.inlay,
+    ).then((_) => _storage.saveCraftVisuals(
+          atmosphere: fav.atmosphere,
+          backdrop: fav.backdrop,
+          cordColor: fav.cordColor,
+          cutStyle: fav.cut,
+          beadSize: fav.beadSize,
+          inlayEnabled: fav.inlay,
+        )));
+    await _storage.saveTheme(theme.id);
+    await _storage.saveTassel(fav.tasselStyle, fav.tasselTip);
+    await _storage.saveEngraving(nextEng);
+    unawaited(_audio.preloadTheme(theme.id));
+    await _refreshStoneTexture();
+    unawaited(_pushWidgetSnapshot());
   }
 
   Future<void> _selectBeadSize(BeadSizeOption size) async {
@@ -630,34 +750,107 @@ class _TesbihScreenState extends State<TesbihScreen>
     );
   }
 
-  void _openStudioRail(double viewportWidth) {
+  void _enterShowcase() {
+    _revealZenChrome();
+    setState(() => _showcaseMode = true);
+    _physics.setSpotlightMode(true, sheetOpen: false);
+  }
+
+  void _exitShowcase() {
+    _revealZenChrome();
+    setState(() => _showcaseMode = false);
+    _physics.setSpotlightMode(false);
+  }
+
+  Future<void> _openStudioSheet() async {
+    if (_studioRailOpen) return;
     _revealZenChrome();
     _zenIdleTimer?.cancel();
-    final railW = (viewportWidth * 0.42).clamp(158.0, 204.0);
+    final prevShowcase = _showcaseMode;
     setState(() {
       _studioRailOpen = true;
       _tasselTabFocused = false;
+      _quickActive = QuickBarTab.studio;
     });
-    _physics.setStudioRailOpen(true, railWidthPx: railW);
-  }
+    // Lift the strand into the upper half so it stays visible above the sheet.
+    _physics.setSpotlightMode(prevShowcase, sheetOpen: true);
 
-  void _closeStudioRail() {
-    if (!_studioRailOpen) return;
+    await ImameSheetTheme.showFrostedModalSheet<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.10),
+      builder: (sheetContext) => StudioRail(
+        layout: StudioRailLayout.sheet,
+        width: MediaQuery.sizeOf(sheetContext).width,
+        strings: AppStrings(_language),
+        currentTheme: _theme,
+        beadMode: _physics.beadMode,
+        tasselStyle: _tasselStyle,
+        tasselTip: _tasselTip,
+        atmosphere: _atmosphere,
+        backdrop: _backdrop,
+        cordColor: _cordColor,
+        cutStyle: _cutStyle,
+        beadSize: _beadSize,
+        inlayEnabled: _inlayEnabled,
+        imameShape: _engraving.shape,
+        onSelectTheme: (next) => unawaited(_selectTheme(next)),
+        onSelectBeadMode: (m) => unawaited(_selectBeadMode(m)),
+        onSelectTassel: (st, tp) => unawaited(_selectTassel(st, tp)),
+        onSelectCraftVisuals: (atm, bg, cc, cut, inlay) =>
+            unawaited(_selectCraftVisuals(atm, bg, cc, cut, inlay)),
+        onSelectBeadSize: (sz) => unawaited(_selectBeadSize(sz)),
+        onSelectImameShape: (sh) {
+          final next = _engraving.copyWith(shape: sh);
+          setState(() => _engraving = next);
+          unawaited(_storage.saveEngraving(next));
+        },
+        onSelectAltinSaltanat: () => unawaited(_selectAltinSaltanat()),
+        previews: _previews,
+        favorites: _favorites,
+        engravingMetal: _engraving.metal,
+        onFavoritesChanged: (list) {
+          _favorites = list;
+          unawaited(_storage.saveFavorites(list));
+        },
+        onApplyFavorite: (fav) => unawaited(_applyFavorite(fav)),
+        onTabChanged: _handleStudioRailTabChanged,
+        onInspectClosely: () {
+          _pendingShowcase = true;
+          Navigator.of(sheetContext).pop();
+        },
+        onOpenImame: () {
+          _pendingImameSheet = true;
+          Navigator.of(sheetContext).pop();
+        },
+        onClose: () => Navigator.of(sheetContext).pop(),
+      ),
+    );
+
+    if (!mounted) return;
     setState(() {
       _studioRailOpen = false;
       _tasselTabFocused = false;
+      _quickActive = QuickBarTab.zikir;
     });
-    _physics.setStudioRailOpen(false);
+    if (_pendingShowcase) {
+      _pendingShowcase = false;
+      _enterShowcase();
+      return;
+    }
     _physics.setSpotlightMode(_showcaseMode, sheetOpen: false);
+    if (_pendingImameSheet) {
+      _pendingImameSheet = false;
+      await _openEngravingSheet();
+    }
   }
 
   void _handleStudioRailTabChanged(StudioRailTab tab) {
     if (tab == StudioRailTab.tassel) {
       _tasselTabFocused = true;
-      _physics.setSpotlightMode(true, sheetOpen: false);
+      _physics.setSpotlightMode(true, sheetOpen: true);
     } else if (_tasselTabFocused) {
       _tasselTabFocused = false;
-      _physics.setSpotlightMode(_showcaseMode, sheetOpen: false);
+      _physics.setSpotlightMode(_showcaseMode, sheetOpen: true);
     }
   }
 
@@ -665,9 +858,13 @@ class _TesbihScreenState extends State<TesbihScreen>
     required WidgetBuilder builder,
     Color? barrierColor,
     bool scaleBackdrop = true,
+    QuickBarTab? tab,
   }) async {
-    if (scaleBackdrop) {
-      setState(() => _scaledSheetDepth++);
+    if (scaleBackdrop || tab != null) {
+      setState(() {
+        if (scaleBackdrop) _scaledSheetDepth++;
+        if (tab != null) _quickActive = tab;
+      });
     }
     try {
       return await ImameSheetTheme.showFrostedModalSheet<T>(
@@ -676,8 +873,13 @@ class _TesbihScreenState extends State<TesbihScreen>
         barrierColor: barrierColor,
       );
     } finally {
-      if (scaleBackdrop && mounted) {
-        setState(() => _scaledSheetDepth = (_scaledSheetDepth - 1).clamp(0, 99));
+      if ((scaleBackdrop || tab != null) && mounted) {
+        setState(() {
+          if (scaleBackdrop) {
+            _scaledSheetDepth = (_scaledSheetDepth - 1).clamp(0, 99);
+          }
+          if (tab != null) _quickActive = QuickBarTab.zikir;
+        });
       }
     }
   }
@@ -698,7 +900,6 @@ class _TesbihScreenState extends State<TesbihScreen>
   }
 
   Future<void> _openEngravingSheet() async {
-    _closeStudioRail();
     _revealZenChrome();
     final prevShowcase = _showcaseMode;
     _physics.setSpotlightMode(true, sheetOpen: true);
@@ -775,6 +976,7 @@ class _TesbihScreenState extends State<TesbihScreen>
   Future<void> _openDhikrPicker() async {
     _revealZenChrome();
     await _presentSheet<void>(
+      tab: QuickBarTab.zikir,
       builder: (_) => DhikrPickerSheet(
         strings: AppStrings(_language),
         theme: _theme,
@@ -812,7 +1014,6 @@ class _TesbihScreenState extends State<TesbihScreen>
 
   void _enterPocketMode() {
     ImameToast.dismiss(immediate: true);
-    _closeStudioRail();
     _zenIdleTimer?.cancel();
     setState(() => _pocketMode = true);
   }
@@ -822,7 +1023,8 @@ class _TesbihScreenState extends State<TesbihScreen>
     setState(() => _pocketMode = false);
   }
 
-  Future<void> _applyRestoredState(TesbihSavedState saved) async {
+  /// Synchronously swaps every in-memory value for the restored backup.
+  void _adoptRestoredState(TesbihSavedState saved) {
     final theme = TesbihTheme.byId(saved.themeId);
     final dhikr = DhikrItem.resolve(saved.dhikrId, saved.customDhikrs);
     _audio.soundEnabled = saved.soundEnabled;
@@ -837,11 +1039,7 @@ class _TesbihScreenState extends State<TesbihScreen>
       initialLifetimeCount: saved.lifetimeCount,
     )..setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
     if (_studioRailOpen) {
-      final w = MediaQuery.sizeOf(context).width;
-      _physics.setStudioRailOpen(
-        true,
-        railWidthPx: (w * 0.42).clamp(158.0, 204.0),
-      );
+      _physics.setSpotlightMode(_showcaseMode, sheetOpen: true);
     }
 
     setState(() {
@@ -864,9 +1062,15 @@ class _TesbihScreenState extends State<TesbihScreen>
       _tiltLightEnabled = saved.tiltLightEnabled;
       _volumeKeyCountEnabled = saved.volumeKeyCountEnabled;
       _dailyCounts = Map<String, int>.from(saved.dailyCounts);
+      _history = saved.history;
+      _favorites = saved.favorites;
       _resetArmed = false;
     });
+  }
 
+  /// Reloads the textures that depend on the restored look.
+  Future<void> _reloadRestoredAssets(TesbihSavedState saved) async {
+    final theme = TesbihTheme.byId(saved.themeId);
     final patina = _physics.patinaProgress(enabled: saved.patinaEnabled);
     final stoneToken = ++_stoneLoadToken;
     final glyphToken = ++_glyphLoadToken;
@@ -899,13 +1103,29 @@ class _TesbihScreenState extends State<TesbihScreen>
     if (oldMask != null) {
       SchedulerBinding.instance.addPostFrameCallback((_) => oldMask.dispose());
     }
-    unawaited(_pushWidgetSnapshot());
+  }
+
+  Future<void> _openStatsSheet() async {
+    _revealZenChrome();
+    await _presentSheet<void>(
+      tab: QuickBarTab.stats,
+      builder: (_) => StatsSheet(
+        strings: AppStrings(_language),
+        theme: _theme,
+        dailyCounts: _dailyCounts,
+        history: _history,
+        customDhikrs: _customDhikrs,
+        lifetimeCount: _physics.lifetimeCount,
+        patinaEnabled: _patinaEnabled,
+      ),
+    );
   }
 
   Future<void> _openSettings() async {
     _revealZenChrome();
     final prevPatina = _patinaEnabled;
     await _presentSheet<void>(
+      tab: QuickBarTab.settings,
       builder: (_) => SettingsSheet(
         strings: AppStrings(_language),
         theme: _theme,
@@ -918,13 +1138,20 @@ class _TesbihScreenState extends State<TesbihScreen>
         volumeKeyCountEnabled: _volumeKeyCountEnabled,
         lifetimeCount: _physics.lifetimeCount,
         dailyCounts: _dailyCounts,
-        onEnterPocketMode: _enterPocketMode,
         onExportBackup: _storage.exportBackupJson,
         onImportBackup: (raw) async {
           try {
-            final restored = await _storage.importBackupJson(raw);
+            // Runs on the counter write queue; in-memory state is replaced
+            // inside it, so no pending tap can write the old data back.
+            final restored = await _sync.importBackup(
+              raw,
+              adopt: (saved) {
+                if (mounted) _adoptRestoredState(saved);
+              },
+            );
             if (!mounted) return false;
-            await _applyRestoredState(restored);
+            unawaited(_pushWidgetSnapshot());
+            unawaited(_reloadRestoredAssets(restored));
             return true;
           } catch (_) {
             return false;
@@ -976,24 +1203,11 @@ class _TesbihScreenState extends State<TesbihScreen>
     }
   }
 
-  void _toggleShowcaseMode() {
+  void _handleUndoTap() {
     _revealZenChrome();
-    setState(() {
-      _showcaseMode = !_showcaseMode;
-      _physics.setSpotlightMode(_showcaseMode, sheetOpen: false);
-    });
-  }
-
-  void _toggleSound() {
-    _revealZenChrome();
-    setState(() => _audio.soundEnabled = !_audio.soundEnabled);
-    unawaited(_storage.savePreferences(
-      soundEnabled: _audio.soundEnabled,
-      hapticsEnabled: _audio.hapticsEnabled,
-      tapToCountEnabled: _tapToCount,
-      patinaEnabled: _patinaEnabled,
-      language: _language,
-    ));
+    final event = _physics.undoOne();
+    if (event == null) return;
+    unawaited(_handleStepEvent(event));
   }
 
   void _handleResetTap() {
@@ -1035,12 +1249,31 @@ class _TesbihScreenState extends State<TesbihScreen>
     final headerTitle = isFatima
         ? '${fatimaStage.title(_language).toUpperCase()}  ·  ${fatimaStage.stageNumber}/3'
         : _dhikr.title(_language).toUpperCase();
+    final headerName = isFatima
+        ? fatimaStage.title(_language).toUpperCase()
+        : _dhikr.title(_language).toUpperCase();
+    final headerBadge = isFatima ? '${fatimaStage.stageNumber}/3' : null;
     final chromeOpacity = _zenHidden ? 0.0 : 1.0;
-    final topHudOpacity = (_zenHidden || _studioRailOpen) ? 0.0 : 1.0;
-    final dockHidden = _zenHidden || _studioRailOpen;
+    final topHudOpacity = _zenHidden ? 0.0 : 1.0;
+    final dockHidden = _zenHidden;
     final softAccent = ImameSheetTheme.softAccent(t);
     final brightHeaderAccent =
         Color.lerp(softAccent, const Color(0xFFFFF2D6), 0.42)!;
+
+    Widget counterActions() {
+      final canAct = _physics.count > 0 || _physics.round > 0;
+      return ImameCounterActions(
+        strings: s,
+        accentColor: softAccent,
+        canUndo: canAct,
+        canReset: canAct,
+        resetArmed: _resetArmed,
+        total: _physics.round * _physics.beadMode + _physics.count,
+        hintVisible: !_zenHidden,
+        onUndo: _handleUndoTap,
+        onReset: _handleResetTap,
+      );
+    }
     final showIdleHint =
         (_physics.count == 0 && _physics.round == 0) || _showcaseMode;
 
@@ -1052,7 +1285,6 @@ class _TesbihScreenState extends State<TesbihScreen>
         backgroundColor: Colors.black,
         body: LayoutBuilder(
           builder: (context, constraints) {
-            final railWidth = (constraints.maxWidth * 0.42).clamp(158.0, 204.0);
             return MouseRegion(
             onHover: (event) {
               if (!_tiltLightEnabled) return;
@@ -1161,29 +1393,33 @@ class _TesbihScreenState extends State<TesbihScreen>
                 ),
 
                 if (_initializing)
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.6,
-                            color: t.inkAccent,
+                  // The loader sits on top of the counting surface; it must not
+                  // absorb the first taps (they are buffered, see _countStep).
+                  IgnorePointer(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.6,
+                              color: t.inkAccent,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          s.loadingLabel,
-                          style: TextStyle(
-                            fontFamily: 'Marcellus',
-                            fontSize: 11,
-                            letterSpacing: 2.4,
-                            color: t.inkSecondary,
+                          const SizedBox(height: 14),
+                          Text(
+                            s.loadingLabel,
+                            style: TextStyle(
+                              fontFamily: 'Marcellus',
+                              fontSize: 11,
+                              letterSpacing: 2.4,
+                              color: t.inkSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   )
                 else if (_initError != null)
@@ -1199,8 +1435,9 @@ class _TesbihScreenState extends State<TesbihScreen>
                     ),
                   ),
 
-                // Top HUD: frameless editorial dhikr on top-left, NefesRing on top-right
-                // (center vertical corridor stays 100% open for the tasbeeh strand)
+                // Top HUD: dhikr title + quick orbs on the left, counter ring
+                // with Geri Al / Sıfırla on the right (the centre corridor stays
+                // open for the tasbeeh strand).
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -1208,204 +1445,187 @@ class _TesbihScreenState extends State<TesbihScreen>
                     child: Listener(
                       behavior: HitTestBehavior.translucent,
                       onPointerDown: (_) => _revealZenChrome(),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth * 0.42,
-                            ),
-                            child: Stack(
-                              alignment: Alignment.topLeft,
-                              children: [
-                                AnimatedOpacity(
-                                  opacity: topHudOpacity,
-                                  duration: const Duration(milliseconds: 280),
-                                  child: IgnorePointer(
-                                    ignoring: _zenHidden || _studioRailOpen,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: _openDhikrPicker,
-                                          child: AnimatedSwitcher(
-                                            duration: const Duration(
-                                                milliseconds: 280),
-                                            child: Column(
-                                              key: ValueKey<String>(headerTitle),
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                if (headerArabic.isNotEmpty)
-                                                  Text(
-                                                    headerArabic,
-                                                    textDirection:
-                                                        TextDirection.rtl,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontFamily: 'Amiri',
-                                                      fontSize: 26,
-                                                      height: 1.12,
-                                                      color: Color(0xFFFFFDF8),
-                                                      shadows: [
-                                                        Shadow(
-                                                          color:
-                                                              Color(0xD9000000),
-                                                          blurRadius: 12,
-                                                          offset: Offset(0, 2),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                const SizedBox(height: 3),
-                                                Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Flexible(
-                                                      child: Text(
-                                                        headerTitle,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontFamily:
-                                                              'Marcellus',
-                                                          fontSize: 12.0,
-                                                          letterSpacing: 1.3,
-                                                          color:
-                                                              brightHeaderAccent,
-                                                          shadows: const [
-                                                            Shadow(
-                                                              color: Color(
-                                                                  0xCC000000),
-                                                              blurRadius: 10,
-                                                              offset:
-                                                                  Offset(0, 1),
-                                                            ),
-                                                          ],
-                                                        ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  child: AnimatedOpacity(
+                                    opacity: topHudOpacity,
+                                    duration:
+                                        const Duration(milliseconds: 280),
+                                    child: IgnorePointer(
+                                      ignoring: _zenHidden,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: _openDhikrPicker,
+                                            child: AnimatedSwitcher(
+                                              duration: const Duration(
+                                                  milliseconds: 280),
+                                              child: Column(
+                                                key: ValueKey<String>(
+                                                    headerTitle),
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize:
+                                                    MainAxisSize.min,
+                                                children: [
+                                                  if (headerArabic.isNotEmpty)
+                                                    Text(
+                                                      headerArabic,
+                                                      textDirection:
+                                                          TextDirection.rtl,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow
+                                                          .ellipsis,
+                                                      style: const TextStyle(
+                                                        fontFamily: 'Amiri',
+                                                        fontSize: 26,
+                                                        height: 1.12,
+                                                        color:
+                                                            Color(0xFFFFFDF8),
+                                                        shadows: [
+                                                          Shadow(
+                                                            color: Color(
+                                                                0xD9000000),
+                                                            blurRadius: 12,
+                                                            offset:
+                                                                Offset(0, 2),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ),
-                                                    const SizedBox(width: 4),
-                                                    Icon(
-                                                      Icons.keyboard_arrow_down,
-                                                      size: 16,
-                                                      color: brightHeaderAccent,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _WhisperOrbButton(
-                                              icon: _showcaseMode
-                                                  ? Icons.blur_on
-                                                  : Icons.auto_awesome_outlined,
-                                              size: 34,
-                                              tooltip: _showcaseMode
-                                                  ? s.closeMode
-                                                  : s.full3DMode,
-                                              active: _showcaseMode,
-                                              accentColor: softAccent,
-                                              onTap: _toggleShowcaseMode,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            _WhisperOrbButton(
-                                              icon: Icons.visibility_off_outlined,
-                                              size: 34,
-                                              tooltip: s.pocketModeTooltip,
-                                              accentColor: softAccent,
-                                              onTap: _enterPocketMode,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            _WhisperOrbButton(
-                                              icon: Icons.tune_rounded,
-                                              size: 34,
-                                              tooltip: s.settingsTitle,
-                                              accentColor: softAccent,
-                                              onTap: _openSettings,
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                AnimatedOpacity(
-                                  opacity: _studioRailOpen ? 1.0 : 0.0,
-                                  duration: const Duration(milliseconds: 220),
-                                  child: IgnorePointer(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        RollingCounter(
-                                          value: _physics.count,
-                                          style: const TextStyle(
-                                            fontFamily: 'CormorantGaramond',
-                                            fontSize: 35,
-                                            fontWeight: FontWeight.w500,
-                                            height: 0.95,
-                                            color: Color(0xFFFFFDF8),
-                                            shadows: [
-                                              Shadow(
-                                                color: Color(0xCC000000),
-                                                blurRadius: 10,
+                                                  const SizedBox(height: 3),
+                                                  Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Flexible(
+                                                        child: FitTitle(
+                                                          text: headerName,
+                                                          color:
+                                                              brightHeaderAccent,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Icon(
+                                                        Icons
+                                                            .keyboard_arrow_down,
+                                                        size: 16,
+                                                        color:
+                                                            brightHeaderAccent,
+                                                      ),
+                                                      if (headerBadge != null) ...[
+                                                        const SizedBox(width: 6),
+                                                        Container(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal: 6,
+                                                                  vertical: 1),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(8),
+                                                            border: Border.all(
+                                                              color: brightHeaderAccent
+                                                                  .withValues(
+                                                                      alpha:
+                                                                          0.5),
+                                                              width: 0.7,
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            headerBadge,
+                                                            style: TextStyle(
+                                                              fontFamily:
+                                                                  'Marcellus',
+                                                              fontSize: 9.5,
+                                                              color:
+                                                                  brightHeaderAccent,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ],
                                               ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Padding(
-                                          padding: const EdgeInsets.only(top: 8),
-                                          child: Text(
-                                            '/ ${_physics.beadMode}',
-                                            style: const TextStyle(
-                                              fontFamily: 'Marcellus',
-                                              fontSize: 14,
-                                              letterSpacing: 1.2,
-                                              color: Color(0xFFDDD5C7),
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(height: 10),
+                                          Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: _showcaseMode
+                                                ? [
+                                                    _WhisperOrbButton(
+                                                      icon: Icons.close_rounded,
+                                                      size: 34,
+                                                      tooltip:
+                                                          s.exitShowcaseTooltip,
+                                                      accentColor: softAccent,
+                                                      onTap: _exitShowcase,
+                                                    ),
+                                                  ]
+                                                : [
+                                                    _WhisperOrbButton(
+                                                      icon: Icons
+                                                          .visibility_off_outlined,
+                                                      size: 34,
+                                                      tooltip:
+                                                          s.pocketModeTooltip,
+                                                      accentColor: softAccent,
+                                                      onTap: _enterPocketMode,
+                                                    ),
+                                                    const SizedBox(height: 8),
+                                                    counterActions(),
+                                                  ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          AnimatedOpacity(
-                            opacity: _studioRailOpen
-                                ? 0.0
-                                : (_zenHidden ? 0.38 : 1.0),
-                            duration: const Duration(milliseconds: 340),
-                            child: IgnorePointer(
-                              ignoring: _studioRailOpen,
-                              child: NefesRing(
-                                count: _physics.count,
-                                beadMode: _physics.beadMode,
-                                round: _physics.round,
-                                roundUnit: s.roundUnit,
-                                accentColor: softAccent,
-                                customProgressText: _dhikr.isCustom
-                                    ? '($totalSessionCount/${_dhikr.targetPerRound})'
-                                    : null,
                               ),
-                            ),
+                              const SizedBox(width: 6),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  AnimatedOpacity(
+                                    opacity: _zenHidden ? 0.38 : 1.0,
+                                    duration:
+                                        const Duration(milliseconds: 340),
+                                    child: NefesRing(
+                                      size: 120,
+                                      count: _dhikr.isCustom
+                                          ? _dhikr.cycleProgress(
+                                              totalSessionCount)
+                                          : _physics.count,
+                                      beadMode: _dhikr.isCustom
+                                          ? _dhikr.targetPerRound
+                                          : _physics.beadMode,
+                                      round: _dhikr.isCustom
+                                          ? _dhikr.cyclesDone(
+                                              totalSessionCount)
+                                          : _physics.round,
+                                      roundUnit: s.roundUnit,
+                                      accentColor: softAccent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1413,6 +1633,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                   ),
                 ),
 
+                // Quick-access bar: always visible, hidden only by zen mode.
                 Align(
                   alignment: Alignment.bottomCenter,
                   child: SafeArea(
@@ -1426,7 +1647,7 @@ class _TesbihScreenState extends State<TesbihScreen>
                         child: IgnorePointer(
                           ignoring: dockHidden,
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -1447,117 +1668,20 @@ class _TesbihScreenState extends State<TesbihScreen>
                                     ),
                                   ),
                                 ),
-                                Row(
-                                  children: [
-                                    _WhisperOrbButton(
-                                      icon: _audio.soundEnabled
-                                          ? Icons.volume_up_outlined
-                                          : Icons.volume_off_outlined,
-                                      size: 42,
-                                      tooltip: _audio.soundEnabled
-                                          ? s.soundOn
-                                          : s.soundOff,
-                                      accentColor: softAccent,
-                                      onTap: _toggleSound,
-                                    ),
-                                    const Spacer(),
-                                    _WhisperCapsuleButton(
-                                      label: s.studioButton,
-                                      icon: Icons.blur_circular_rounded,
-                                      accentColor: softAccent,
-                                      onTap: () => _openStudioRail(
-                                        constraints.maxWidth,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    _WhisperCapsuleButton(
-                                      label: s.imameButton,
-                                      icon: Icons.auto_fix_high_rounded,
-                                      accentColor: softAccent,
-                                      tinted: true,
-                                      onTap: _openEngravingSheet,
-                                    ),
-                                    const Spacer(),
-                                    _WhisperOrbButton(
-                                      icon: _resetArmed
-                                          ? Icons.check_rounded
-                                          : Icons.refresh_rounded,
-                                      size: 42,
-                                      tooltip: _resetArmed
-                                          ? s.resetConfirm
-                                          : s.reset,
-                                      active: _resetArmed,
-                                      enabled: _physics.count > 0 ||
-                                          _physics.round > 0,
-                                      accentColor: softAccent,
-                                      onTap: _handleResetTap,
-                                    ),
-                                  ],
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 520),
+                                  child: ImameQuickBar(
+                                    strings: s,
+                                    accentColor: softAccent,
+                                    active: _quickActive,
+                                    onZikir: _openDhikrPicker,
+                                    onStudio: _openStudioSheet,
+                                    onStats: _openStatsSheet,
+                                    onSettings: _openSettings,
+                                  ),
                                 ),
                               ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Right-edge translucent Studio Rail (Option 2) keeping the full strand live on the left
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  width: railWidth,
-                  child: SafeArea(
-                    left: false,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: AnimatedSlide(
-                        offset:
-                            _studioRailOpen ? Offset.zero : const Offset(1.08, 0),
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                        child: IgnorePointer(
-                          ignoring: !_studioRailOpen,
-                          child: AnimatedOpacity(
-                            opacity: _studioRailOpen ? 1.0 : 0.0,
-                            duration: const Duration(milliseconds: 220),
-                            child: StudioRail(
-                              width: railWidth,
-                              strings: s,
-                              currentTheme: t,
-                              beadMode: _physics.beadMode,
-                              tasselStyle: _tasselStyle,
-                              tasselTip: _tasselTip,
-                              atmosphere: _atmosphere,
-                              backdrop: _backdrop,
-                              cordColor: _cordColor,
-                              cutStyle: _cutStyle,
-                              beadSize: _beadSize,
-                              inlayEnabled: _inlayEnabled,
-                              imameShape: _engraving.shape,
-                              onSelectTheme: (next) =>
-                                  unawaited(_selectTheme(next)),
-                              onSelectBeadMode: (m) =>
-                                  unawaited(_selectBeadMode(m)),
-                              onSelectTassel: (st, tp) =>
-                                  unawaited(_selectTassel(st, tp)),
-                              onSelectCraftVisuals:
-                                  (atm, bg, cc, cut, inlay) => unawaited(
-                                _selectCraftVisuals(atm, bg, cc, cut, inlay),
-                              ),
-                              onSelectBeadSize: (sz) =>
-                                  unawaited(_selectBeadSize(sz)),
-                              onSelectImameShape: (sh) {
-                                final next = _engraving.copyWith(shape: sh);
-                                setState(() => _engraving = next);
-                                unawaited(_storage.saveEngraving(next));
-                              },
-                              onSelectAltinSaltanat: () =>
-                                  unawaited(_selectAltinSaltanat()),
-                              onTabChanged: _handleStudioRailTabChanged,
-                              onClose: _closeStudioRail,
                             ),
                           ),
                         ),
@@ -1603,8 +1727,6 @@ class _WhisperOrbButton extends StatelessWidget {
     required this.tooltip,
     required this.accentColor,
     required this.onTap,
-    this.active = false,
-    this.enabled = true,
   });
 
   final IconData icon;
@@ -1612,19 +1734,15 @@ class _WhisperOrbButton extends StatelessWidget {
   final String tooltip;
   final Color accentColor;
   final VoidCallback onTap;
-  final bool active;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    final fg = !enabled
-        ? Colors.white.withValues(alpha: 0.25)
-        : (active ? accentColor : const Color(0xFFF3EDE3).withValues(alpha: 0.85));
+    const fg = Color(0xD9F3EDE3);
 
     return Tooltip(
       message: tooltip,
       child: GestureDetector(
-        onTap: enabled ? onTap : null,
+        onTap: onTap,
         child: ClipOval(
           child: BackdropFilter(
             filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
@@ -1634,90 +1752,13 @@ class _WhisperOrbButton extends StatelessWidget {
               height: size,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: active
-                    ? accentColor.withValues(alpha: 0.16)
-                    : const Color(0x780B0D11),
+                color: const Color(0x780B0D11),
                 border: Border.all(
-                  color: active
-                      ? accentColor.withValues(alpha: 0.72)
-                      : Colors.white.withValues(alpha: 0.10),
+                  color: Colors.white.withValues(alpha: 0.10),
                   width: 0.8,
                 ),
               ),
               child: Icon(icon, size: size * 0.45, color: fg),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WhisperCapsuleButton extends StatelessWidget {
-  const _WhisperCapsuleButton({
-    required this.label,
-    required this.icon,
-    required this.accentColor,
-    required this.onTap,
-    this.tinted = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color accentColor;
-  final VoidCallback onTap;
-  final bool tinted;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = tinted ? const Color(0xFFF6ECD7) : const Color(0xFFF3EDE3);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              color: tinted
-                  ? accentColor.withValues(alpha: 0.13)
-                  : const Color(0x8A0B0D11),
-              border: Border.all(
-                color: tinted
-                    ? accentColor.withValues(alpha: 0.34)
-                    : Colors.white.withValues(alpha: 0.12),
-                width: 0.8,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x55000000),
-                  blurRadius: 14,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 16,
-                  color: tinted ? accentColor : fg.withValues(alpha: 0.88),
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Marcellus',
-                    fontSize: 12.0,
-                    letterSpacing: 1.1,
-                    color: fg,
-                  ),
-                ),
-              ],
             ),
           ),
         ),

@@ -1,10 +1,9 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../l10n/app_strings.dart';
 import '../models/tesbih_theme.dart';
-import '../services/storage_service.dart';
 import 'sheet_theme.dart';
+import 'stats_sheet.dart';
 
 class SettingsSheet extends StatefulWidget {
   const SettingsSheet({
@@ -111,11 +110,11 @@ class _SettingsSheetState extends State<SettingsSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _backupStatus = s.backupErrorMsg;
+        _backupStatus = s.backupCopyErrorMsg;
         _backupIsError = true;
         _busyBackup = false;
       });
-      widget.onBackupFeedback?.call(s.backupErrorMsg, isError: true);
+      widget.onBackupFeedback?.call(s.backupCopyErrorMsg, isError: true);
     }
   }
 
@@ -176,22 +175,6 @@ class _SettingsSheetState extends State<SettingsSheet> {
     final t = widget.theme;
     final accent = ImameSheetTheme.softAccent(t);
 
-    final now = DateTime.now();
-    final todayKey = StorageService.dateKey(now);
-    final todayCount = widget.dailyCounts[todayKey] ?? 0;
-    final last7 = <int>[];
-    var sevenDaySum = 0;
-    for (var i = 6; i >= 0; i--) {
-      final key = StorageService.dateKey(now.subtract(Duration(days: i)));
-      final val = widget.dailyCounts[key] ?? 0;
-      last7.add(val);
-      sevenDaySum += val;
-    }
-    final maxBar = math.max(1, last7.reduce(math.max));
-    final patinaPct =
-        (_patina ? (widget.lifetimeCount / 500.0).clamp(0.0, 1.0) * 100 : 0.0)
-            .round();
-
     return ImameSheetTheme.wrapFrostedSheet(
       accent: accent,
       constraints: BoxConstraints(
@@ -234,92 +217,12 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 ],
               ),
               const SizedBox(height: 6),
-              // Local OLED Dhikr & Patina Stats Card
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  color: Colors.white.withValues(alpha: 0.03),
-                  border: Border.all(
-                    color: accent.withValues(alpha: 0.18),
-                    width: 0.8,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s.statsTitle,
-                      style: TextStyle(
-                        fontFamily: 'Marcellus',
-                        fontSize: 10,
-                        letterSpacing: 1.8,
-                        color: accent,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _StatMetric(
-                          label: s.todayLabel,
-                          value: '$todayCount',
-                        ),
-                        _StatMetric(
-                          label: s.sevenDaysLabel,
-                          value: '$sevenDaySum',
-                        ),
-                        _StatMetric(
-                          label: s.lifetimeLabel,
-                          value: '${widget.lifetimeCount}',
-                        ),
-                        _StatMetric(
-                          label: s.patinaLevelLabel,
-                          value: '%$patinaPct',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 26,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: List.generate(7, (i) {
-                          final frac = last7[i] / maxBar;
-                          final isToday = i == 6;
-                          return Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
-                              child: Container(
-                                height: math.max(3.0, 24.0 * frac),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(2),
-                                  color: isToday
-                                      ? accent
-                                      : ImameSheetTheme.mutedInk.withValues(
-                                          alpha: last7[i] > 0 ? 0.55 : 0.16,
-                                        ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        value: _patina
-                            ? (widget.lifetimeCount / 500.0).clamp(0.0, 1.0)
-                            : 0.0,
-                        minHeight: 3,
-                        backgroundColor: Colors.white.withValues(alpha: 0.08),
-                        valueColor: AlwaysStoppedAnimation<Color>(accent),
-                      ),
-                    ),
-                  ],
-                ),
+              ImameStatsCard(
+                strings: s,
+                accent: accent,
+                dailyCounts: widget.dailyCounts,
+                lifetimeCount: widget.lifetimeCount,
+                patinaEnabled: _patina,
               ),
               if (widget.onEnterPocketMode != null) ...[
                 const SizedBox(height: 12),
@@ -809,9 +712,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 ),
                 onTap: () => showLicensePage(
                   context: context,
-                  applicationName: 'İmame',
+                  applicationName: 'TesbihEl',
                   applicationVersion: '1.0.0',
-                  applicationLegalese: '© 2026 İmame',
+                  applicationLegalese: '© 2026 TesbihEl',
                 ),
               ),
               const SizedBox(height: 6),
@@ -886,43 +789,6 @@ class _SettingsSheetState extends State<SettingsSheet> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _StatMetric extends StatelessWidget {
-  const _StatMetric({
-    required this.label,
-    required this.value,
-  });
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontFamily: 'CormorantGaramond',
-            fontSize: 22,
-            fontWeight: FontWeight.w600,
-            color: ImameSheetTheme.ivoryInk,
-          ),
-        ),
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'Marcellus',
-            fontSize: 9.5,
-            letterSpacing: 1.0,
-            color: ImameSheetTheme.mutedInk,
-          ),
-        ),
-      ],
     );
   }
 }

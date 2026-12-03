@@ -91,11 +91,13 @@ class TasselRenderItem {
     required this.angle,
     required this.scale,
     required this.focusAlpha,
+    this.angleVel = 0.0,
   });
 
   final double pivotX;
   final double pivotY;
   final double angle;
+  final double angleVel;
   final double scale;
   final double focusAlpha;
 }
@@ -170,6 +172,9 @@ class TesbihPhysics {
 
   double _spinPhi = 0.0;
   double _spinVelocity = 0.0;
+
+  /// Hard limit of the pendulum swing (about 46 degrees).
+  static const double maxTasselAngle = 0.8;
 
   double _tasselAngle = 0.0;
   double _tasselAngleVel = 0.0;
@@ -265,11 +270,17 @@ class TesbihPhysics {
   double patinaProgress({required bool enabled}) =>
       enabled ? (_lifetimeCount / 500.0).clamp(0.0, 1.0) : 0.0;
 
+  /// Switches between the 33 and 99 bead rounds without losing any counted
+  /// beads. The position inside the current round is re-expressed in the new
+  /// round size: going 99 -> 33 turns the surplus into whole 33-rounds (47
+  /// becomes +1 round and count 14), going 33 -> 99 keeps count and round as
+  /// they are (the count always fits). The lifetime total never changes.
   void setBeadMode(int mode) {
     final normalized = mode == 99 ? 99 : 33;
     if (_beadMode == normalized) return;
     _beadMode = normalized;
-    _count = _count.clamp(0, _beadMode - 1);
+    _round = (_round + _count ~/ _beadMode).clamp(0, 99999);
+    _count = _count % _beadMode;
     _dragProgress = 0.0;
     _snapProgress = 0.0;
     _camShift = 0.0;
@@ -291,7 +302,7 @@ class TesbihPhysics {
     if (velocity.abs() > 0.01) {
       _spinVelocity = velocity.clamp(-10.0, 10.0);
     }
-    _tasselAngleVel += (deltaRadians * 2.8).clamp(-1.4, 1.4);
+    _tasselAngleVel += (deltaRadians * 3.4).clamp(-2.4, 2.4);
   }
 
   void setDragProgress(double p) {
@@ -302,7 +313,7 @@ class TesbihPhysics {
   }
 
   void impulseTassel(double angularImpulse) {
-    _tasselAngleVel = (_tasselAngleVel + angularImpulse).clamp(-2.8, 2.8);
+    _tasselAngleVel = (_tasselAngleVel + angularImpulse).clamp(-4.2, 4.2);
   }
 
   TesbihStepEvent? releaseDrag({required double pointerVelocityY}) {
@@ -314,29 +325,38 @@ class TesbihPhysics {
     }
 
     if (p <= -pullThreshold &&
-        pointerVelocityY.abs() <= slowUndoVelocityLimit &&
-        (_count > 0 || _round > 0)) {
-      _camShift = -1.0;
-      _cordWorldSlots -= 1.0;
-      impulseTassel(-0.95);
-      if (_count > 0) {
-        _count -= 1;
-      } else if (_round > 0) {
-        _round -= 1;
-        _count = _beadMode - 1;
-      }
-      if (_lifetimeCount > 0) _lifetimeCount -= 1;
-      return TesbihStepEvent(
-        type: TesbihEventType.undone,
-        beadCount: _count,
-        roundCount: _round,
-        lifetimeCount: _lifetimeCount,
-      );
+        pointerVelocityY.abs() <= slowUndoVelocityLimit) {
+      final undone = undoOne();
+      if (undone != null) return undone;
     }
 
     _snapProgress = p;
     impulseTassel(p * 0.45);
     return null;
+  }
+
+  /// Steps the counter back by one bead (slow upward pull and the on-screen
+  /// "Geri Al" button share this). Returns null when there is nothing to undo.
+  TesbihStepEvent? undoOne() {
+    if (_count <= 0 && _round <= 0) return null;
+    _dragProgress = 0.0;
+    _snapProgress = 0.0;
+    _camShift = -1.0;
+    _cordWorldSlots -= 1.0;
+    impulseTassel(-0.95);
+    if (_count > 0) {
+      _count -= 1;
+    } else if (_round > 0) {
+      _round -= 1;
+      _count = _beadMode - 1;
+    }
+    if (_lifetimeCount > 0) _lifetimeCount -= 1;
+    return TesbihStepEvent(
+      type: TesbihEventType.undone,
+      beadCount: _count,
+      roundCount: _round,
+      lifetimeCount: _lifetimeCount,
+    );
   }
 
   TesbihStepEvent stepForward() {
@@ -436,7 +456,8 @@ class TesbihPhysics {
             breezeTorque) /
         _materialWeight;
     _tasselAngleVel += pendAcc * safeDt;
-    _tasselAngle = (_tasselAngle + _tasselAngleVel * safeDt).clamp(-0.48, 0.48);
+    _tasselAngle = (_tasselAngle + _tasselAngleVel * safeDt)
+        .clamp(-maxTasselAngle, maxTasselAngle);
 
     final blend = 1.0 - math.exp(-safeDt * 11.0);
     _imameSpotlight += (_targetSpotlight - _imameSpotlight) * blend;
@@ -534,7 +555,7 @@ class TesbihPhysics {
     final baseRy = baseRx * ryRatio;
     const microGap = 3.0;
     final stepPx = 2.0 * baseRy + microGap;
-    final gapHeight = math.min(baseRy * 2.55, height * 0.24);
+    final gapHeight = math.min(baseRy * 1.9125, height * 0.18);
     final gapTopY = centerY - gapHeight * 0.5;
     final gapBotY = centerY + gapHeight * 0.5;
 
@@ -654,6 +675,7 @@ class TesbihPhysics {
         pivotX: cordX,
         pivotY: imameCy + imameHalfH - 2.0,
         angle: _tasselAngle,
+        angleVel: _tasselAngleVel,
         scale: tasselScale,
         focusAlpha: 1.0,
       );

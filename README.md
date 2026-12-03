@@ -1,4 +1,4 @@
-# İmame — 3B Dijital Tesbih
+# TesbihEl — 3B Dijital Tesbih
 
 Çevrimdışı çalışan, gerçek zamanlı 3B PBR tesbih ve zikir uygulaması (Flutter + GLSL).
 

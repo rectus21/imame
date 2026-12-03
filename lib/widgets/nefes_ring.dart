@@ -35,6 +35,7 @@ class NefesRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final k = size / 85.0;
     final target = beadMode > 0 ? (count / beadMode).clamp(0.0, 1.0) : 0.0;
     final brightAccent =
         Color.lerp(accentColor, const Color(0xFFFFF4DC), 0.32)!;
@@ -76,9 +77,9 @@ class NefesRing extends StatelessWidget {
                       children: [
                         RollingCounter(
                           value: count,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'CormorantGaramond',
-                            fontSize: 34,
+                            fontSize: 34 * k,
                             fontWeight: FontWeight.w500,
                             height: 0.92,
                             color: _brightIvory,
@@ -87,9 +88,9 @@ class NefesRing extends StatelessWidget {
                         const SizedBox(height: 1),
                         Text(
                           '/ $beadMode',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'Marcellus',
-                            fontSize: 10.5,
+                            fontSize: 10.5 * k,
                             letterSpacing: 1.1,
                             color: _crispSubInk,
                           ),
@@ -109,8 +110,8 @@ class NefesRing extends StatelessWidget {
             children: [
               for (var r = 0; r < 3; r++)
                 Container(
-                  width: 5.5,
-                  height: 5.5,
+                  width: 5.5 * k,
+                  height: 5.5 * k,
                   margin: EdgeInsets.only(left: r == 0 ? 0 : 5.0),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -129,9 +130,9 @@ class NefesRing extends StatelessWidget {
                 const SizedBox(width: 7),
                 Text(
                   '$round $roundUnit',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Marcellus',
-                    fontSize: 11.2,
+                    fontSize: 11.2 * k,
                     letterSpacing: 1.5,
                     color: _crispRoundInk,
                     shadows: [
@@ -152,7 +153,7 @@ class NefesRing extends StatelessWidget {
               customProgressText!,
               style: TextStyle(
                 fontFamily: 'Marcellus',
-                fontSize: 11.2,
+                fontSize: 11.2 * k,
                 letterSpacing: 0.9,
                 color: brightAccent,
                 shadows: const [

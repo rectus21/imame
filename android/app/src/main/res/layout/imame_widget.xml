@@ -24,7 +24,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:letterSpacing="0.16"
-            android:text="İMAME"
+            android:text="TesbihEl"
             android:textColor="@color/imame_widget_gold"
             android:textSize="9sp"
             android:textStyle="bold" />

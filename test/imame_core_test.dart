@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tesbih_3d/widgets/tasbeeh_canvas.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tesbih_3d/l10n/app_strings.dart';
 import 'package:tesbih_3d/models/engraving_config.dart';
@@ -120,8 +121,8 @@ void main() {
       final parkedNextAfter = f.beads.firstWhere((b) => b.slotIndex == 5);
       final lowerAfter = f.beads.firstWhere((b) => b.slotIndex == 3);
 
-      expect(active.cy, greaterThan(f.gapTopY));
-      expect(active.cy, lessThan(f.gapBotY));
+      expect(active.cy, greaterThan(f.gapTopY - active.ry));
+      expect(active.cy, lessThan(f.gapBotY + active.ry));
       expect(parkedNextAfter.cy, closeTo(parkedNextBefore.cy, 1e-6));
       expect(lowerAfter.cy, closeTo(lowerBefore.cy, 1e-6));
       expect(f.cordTravelPx, closeTo(fBefore.cordTravelPx, 1e-6));
@@ -201,6 +202,29 @@ void main() {
         p.tick(0.016, gravityBiasX: 0.25);
       }
       expect(p.tasselAngle, greaterThan(0.05));
+    });
+
+    test('tassel swings wide on fast spin, stays bounded and settles', () {
+      final p = TesbihPhysics(beadMode: 33);
+      var peak = 0.0;
+      for (var i = 0; i < 20; i++) {
+        p.addSpinDelta(0.5);
+        p.tick(0.016);
+        peak = peak < p.tasselAngle.abs() ? p.tasselAngle.abs() : peak;
+      }
+      expect(peak, greaterThan(0.48));
+      expect(peak, lessThanOrEqualTo(TesbihPhysics.maxTasselAngle));
+      for (var i = 0; i < 600; i++) {
+        p.tick(0.016);
+      }
+      expect(p.tasselAngle.abs(), lessThan(0.1));
+    });
+
+    test('bead seeds are stable per slot, in range and distinct', () {
+      final seeds = [for (var i = 1; i <= 99; i++) beadSeedFor(i)];
+      expect(seeds, [for (var i = 1; i <= 99; i++) beadSeedFor(i)]);
+      expect(seeds.every((v) => v >= 0 && v < 1), isTrue);
+      expect(seeds.toSet().length, seeds.length);
     });
 
     test('render dirtiness accumulates from the last painted physics frame', () {
@@ -566,6 +590,25 @@ void main() {
       engraver.dispose();
     });
 
+    test('dedicated albedo textures map to their materials', () {
+      const ids = [
+        'akik', 'ametist', 'bal_kehribar', 'damla_kehribar', 'firuze',
+        'kaplan_gozu', 'kehribar', 'kuka', 'lapis', 'malakit', 'oltu',
+        'pelesenk', 'sedef', 'visne_kehribar', 'yesim',
+      ];
+      for (final id in ids) {
+        final path = ImameEngraver.stoneTexturePath(id);
+        expect(path, 'assets/textures/${id}_albedo.jpg');
+        expect(File(path).existsSync(), isTrue);
+        expect(File(path).lengthSync(), greaterThan(10000));
+        expect(ImameEngraver.stoneTexturePath(id, agedPatina: true), path);
+      }
+      expect(ImameEngraver.stoneTexturePath('saf_altin'),
+          'assets/textures/oltu_imame_base.png');
+      expect(ImameEngraver.stoneTexturePath('gumus', agedPatina: true),
+          'assets/textures/oltu_imame_patina.png');
+    });
+
     test('ImameEngraver does not repopulate cache after disposal', () async {
       final gate = Completer<void>();
       final engraver = ImameEngraver(
@@ -644,6 +687,20 @@ void main() {
       );
       expect(EngravingMetal.values.length, 2);
       expect(TasselStyle.values.contains(TasselStyle.engravedMetal), isTrue);
+      // Saved ids stay stable; new styles/tips are appended after them.
+      expect(TasselStyle.values.map((e) => e.id), [
+        'silver_kazaz',
+        'gold_system',
+        'silk',
+        'engraved_metal',
+        'sirma',
+        'ipek_kamci',
+        'boncuklu',
+      ]);
+      expect(TasselTip.values.map((e) => e.id),
+          ['drop', 'crescent_star', 'tulip', 'inci']);
+      expect(TasselStyle.fromId('ipek_kamci'), TasselStyle.ipekKamci);
+      expect(TasselTip.fromId('inci').label(AppLanguage.tr), 'İnci Uç');
 
       expect(TesbihatStage.forRound(0).title(AppLanguage.tr), 'Sübhanallah');
       expect(TesbihatStage.forRound(1).title(AppLanguage.tr), 'Elhamdülillah');
@@ -651,24 +708,34 @@ void main() {
       expect(TesbihatStage.forRound(3).stageNumber, 1);
     });
 
-    test('StudioBackdrop exposes all 10 studio surfaces with unique shader indices', () {
+    test('StudioBackdrop exposes all 16 studio surfaces with unique shader indices', () {
       expect(
         StudioBackdrop.values.map((b) => b.id),
         [
           'velvet',
           'oled',
+          'altin_duman',
+          'kandil_bokeh',
+          'ahsap_kemer',
           'walnut',
           'marble',
+          'arduvaz',
           'cini',
           'emerald',
           'lacivert_mermer',
           'bordo_kadife',
           'turkuaz_cini',
           'fecir_gokyuzu',
+          'istanbul_gece',
+          'deri',
         ],
       );
       final indices = StudioBackdrop.values.map((b) => b.shaderIndex).toSet();
-      expect(indices, {0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0});
+      expect(indices.length, 16);
+      expect(indices, {
+        0.0, 1.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, //
+        14.0, 15.0, 16.0, 17.0,
+      });
       expect(StudioBackdrop.fromId('marble'), StudioBackdrop.marble);
       expect(StudioBackdrop.fromId('cini'), StudioBackdrop.cini);
       expect(StudioBackdrop.fromId('emerald'), StudioBackdrop.emerald);
@@ -678,6 +745,7 @@ void main() {
       expect(StudioBackdrop.fromId('fecir_gokyuzu'), StudioBackdrop.fajrSky);
       expect(StudioBackdrop.fromId('mihrab'), StudioBackdrop.velvet);
       expect(StudioBackdrop.fromId('unknown'), StudioBackdrop.velvet);
+      expect(StudioBackdrop.fromId('bakir_tepsi'), StudioBackdrop.velvet);
     });
 
     test('CordColorOption exposes 8 braid choices and round-trips safely', () {
@@ -918,6 +986,14 @@ void main() {
         'assets/textures/bg_bordo_kadife.jpg',
         'assets/textures/bg_turkuaz_cini.jpg',
         'assets/textures/bg_fecir.jpg',
+        'assets/textures/bg_ceviz.jpg',
+        'assets/textures/bg_mermer.jpg',
+        'assets/textures/bg_altin_duman.jpg',
+        'assets/textures/bg_kandil_bokeh.jpg',
+        'assets/textures/bg_ahsap_kemer.jpg',
+        'assets/textures/bg_arduvaz.jpg',
+        'assets/textures/bg_istanbul_gece.jpg',
+        'assets/textures/bg_deri.jpg',
       ]) {
         final f = File(asset);
         expect(f.existsSync(), isTrue, reason: 'Missing backdrop $asset');
@@ -950,8 +1026,18 @@ void main() {
       );
       expect(ImameEngraver.backdropAssetPath(StudioBackdrop.velvet), isNull);
       expect(ImameEngraver.backdropAssetPath(StudioBackdrop.oled), isNull);
-      expect(ImameEngraver.backdropAssetPath(StudioBackdrop.walnut), isNull);
-      expect(ImameEngraver.backdropAssetPath(StudioBackdrop.marble), isNull);
+      expect(
+        ImameEngraver.backdropAssetPath(StudioBackdrop.walnut),
+        'assets/textures/bg_ceviz.jpg',
+      );
+      expect(
+        ImameEngraver.backdropAssetPath(StudioBackdrop.marble),
+        'assets/textures/bg_mermer.jpg',
+      );
+      for (final b in StudioBackdrop.values) {
+        if (b == StudioBackdrop.velvet || b == StudioBackdrop.oled) continue;
+        expect(ImameEngraver.backdropAssetPath(b), isNotNull, reason: b.id);
+      }
     });
 
     test('Android/PWA icons and 7-step TesbihatGuideStep model exist cleanly', () {
@@ -1233,13 +1319,14 @@ void main() {
 
       // Without a platform handler, both calls must succeed/return 0 gracefully.
       await svc.syncSnapshot(snap);
-      expect(await svc.consumePendingDelta(), 0);
+      expect((await svc.claimPendingDelta()).delta, 0);
+      await svc.ackPendingDelta(1);
 
       final recordedCalls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(HomeWidgetService.channel, (call) async {
         recordedCalls.add(call);
-        if (call.method == 'consumePendingDelta') return 5;
+        if (call.method == 'claimPendingDelta') return {'delta': 5, 'txn': 3};
         return null;
       });
       addTearDown(() {
@@ -1248,15 +1335,19 @@ void main() {
       });
 
       await svc.syncSnapshot(snap);
-      final delta = await svc.consumePendingDelta();
+      final claim = await svc.claimPendingDelta();
+      await svc.ackPendingDelta(claim.txn);
 
-      expect(recordedCalls.length, 2);
+      expect(recordedCalls.length, 3);
+      expect(recordedCalls[2].method, 'ackPendingDelta');
+      expect((recordedCalls[2].arguments as Map)['txn'], 3);
       expect(recordedCalls[0].method, 'updateWidget');
       final args = Map<String, dynamic>.from(recordedCalls[0].arguments as Map);
       expect(args['dhikrTitle'], 'Estağfirullah');
       expect(args['beadCount'], 7);
       expect(args['todayCount'], 7);
-      expect(delta, 5);
+      expect(claim.delta, 5);
+      expect(claim.txn, 3);
     });
 
     test('SerialTaskQueue preserves write order and recovers after a failure',
@@ -1331,7 +1422,8 @@ void main() {
       final mainKt = File('android/app/src/main/kotlin/com/rectus/tesbih_3d/MainActivity.kt').readAsStringSync();
       expect(mainKt, contains('com.rectus.tesbih_3d/home_widget'));
       expect(mainKt, contains('updateWidget'));
-      expect(mainKt, contains('consumePendingDelta'));
+      expect(mainKt, contains('claimPendingDelta'));
+      expect(mainKt, contains('ackPendingDelta'));
 
       final providerKt = File('android/app/src/main/kotlin/com/rectus/tesbih_3d/ImameWidgetProvider.kt').readAsStringSync();
       expect(providerKt, contains('ACTION_WIDGET_INCREMENT'));
@@ -1377,7 +1469,7 @@ void main() {
       }
 
       final plist = File('ios/Runner/Info.plist').readAsStringSync();
-      expect(plist, contains('<string>İmame</string>'));
+      expect(plist, contains('<string>TesbihEl</string>'));
       expect(plist, contains('ITSAppUsesNonExemptEncryption'));
       expect(plist, contains('NSMotionUsageDescription'));
       expect(plist, contains('UIStatusBarStyleLightContent'));

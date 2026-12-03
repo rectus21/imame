@@ -2,7 +2,7 @@
 
 ## Uygulama Adı (App Name — en fazla 30 karakter)
 ```
-İmame — 3B Tesbih
+TesbihEl: 3D Tesbih Zikirmatik
 ```
 
 ## Alt Başlık (Subtitle — 26 / 30 karakter)
@@ -12,12 +12,12 @@ Gerçekçi 3B Dijital Tesbih
 
 ## Tanıtım Metni (Promotional Text — 139 / 170 karakter)
 ```
-16 gerçekçi doğal taş ve metal materyal, 8 özgün boncuk kesimi, 3 tane boyu, ses-titreşim uyumu ve tamamen çevrimdışı deneyimiyle İmame.
+16 gerçekçi doğal taş ve metal materyal, 8 özgün boncuk kesimi, 3 tane boyu, ses-titreşim uyumu ve tamamen çevrimdışı deneyimiyle TesbihEl.
 ```
 
 ## Açıklama (Description)
 ```
-İmame, geleneksel tesbih ustalığını fotogerçekçi 3 boyutlu ışık, kırılma ve gerçek dokunsal çekiş hissiyle telefona taşır.
+TesbihEl, geleneksel tesbih ustalığını fotogerçekçi 3 boyutlu ışık, kırılma ve gerçek dokunsal çekiş hissiyle telefona taşır.
 
 ÖNE ÇIKAN ÖZELLİKLER
 • Gerçek 3B Fizik ve Çekiş: Tek tek taneleri sürükleyerek çekin; doğal ivmelenme, çarpışma fiziği, durak direnci ve sallanan püskül hareketinin keyfini çıkarın.
@@ -38,4 +38,4 @@ tesbih,zikirmatik,3d,kehribar,oltu,zikir,tasbeeh,sabha,namaz,dualar,dua,salavat
 - **Birincil Kategori (Primary Category):** Lifestyle (Yaşam Tarzı) veya Utilities (Araçlar)
 - **Destek URL'si (Support URL):** `https://github.com/rectus21/imame`
 - **Gizlilik Politikası URL'si (Privacy Policy URL):** `https://rectus21.github.io/imame/privacy-policy.html`
-- **Telif Hakkı (Copyright):** `© 2026 İmame`
+- **Telif Hakkı (Copyright):** `© 2026 TesbihEl`

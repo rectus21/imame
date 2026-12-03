@@ -18,10 +18,15 @@ class MainActivity : FlutterActivity() {
                     ImameWidgetProvider.saveSnapshotAndRefresh(applicationContext, args)
                     result.success(null)
                 }
-                "consumePendingDelta" -> {
+                "claimPendingDelta" -> {
                     result.success(
-                        ImameWidgetProvider.consumePendingDelta(applicationContext),
+                        ImameWidgetProvider.claimPendingDelta(applicationContext),
                     )
+                }
+                "ackPendingDelta" -> {
+                    val txn = (call.argument<Number>("txn"))?.toInt() ?: 0
+                    ImameWidgetProvider.ackPendingDelta(applicationContext, txn)
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }

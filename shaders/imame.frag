@@ -209,8 +209,11 @@ void main() {
   float ndotlCoat = max(dot(Ncoat, L), 0.0);
 
   float phi = atan(nx, max(nz, 0.05));
-  float texU = fract((phi + uSpin) / (2.0 * PI) + 0.5);
-  float texV = clamp(tClamped, 0.01, 0.99);
+  float texU = fract((phi - uSpin) / (2.0 * PI) + 0.5);
+  // Arc-length UV: the imame is much longer than its circumference, so tile
+  // the albedo along the length (mirrored, seamless) to keep the aspect.
+  float vScale = clamp(uHalfSize.y / (PI * max(uHalfSize.x, 1.0)), 1.0, 4.0);
+  float texV = clamp(1.0 - abs(1.0 - mod(tClamped * vScale, 2.0)), 0.01, 0.99);
   vec2 refShift = (uMaterialId < 0.5)
       ? vec2(-Ncoat.x * 0.012, Ncoat.y * 0.012)
       : vec2(-Ncoat.x * 0.055, Ncoat.y * 0.055);
@@ -258,7 +261,7 @@ void main() {
       smoothstep(0.136, 0.144, tClamped) * (1.0 - smoothstep(0.144, 0.152, tClamped)) +
       smoothstep(0.844, 0.852, tClamped) * (1.0 - smoothstep(0.852, 0.860, tClamped)) +
       smoothstep(0.922, 0.930, tClamped) * (1.0 - smoothstep(0.930, 0.938, tClamped));
-  float milgrain = cos((phi + uSpin) * 28.0) * ringEdge * 0.35;
+  float milgrain = cos((phi - uSpin) * 28.0) * ringEdge * 0.35;
 
   float ringUp = hatimeRingMask(clamp(tClamped - 0.004, 0.0, 1.0));
   float ringDn = hatimeRingMask(clamp(tClamped + 0.004, 0.0, 1.0));
@@ -272,7 +275,7 @@ void main() {
     bool matDone = false;
     if (uMaterialId < 0.5) {
       matDone = true;
-      vec3 oltuBody = mix(vec3(0.014, 0.016, 0.020), stoneTex * 0.11, 0.38);
+      vec3 oltuBody = vec3(0.010, 0.011, 0.014) + stoneTex * 2.2;
       vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.94);
       stoneCol = oltuBody * (0.28 + 1.05 * pow(ndotlCoat, 1.35) * uLightColor) + glassHi * 0.94;
       stoneBounce = vec3(0.10, 0.12, 0.16);
@@ -281,7 +284,13 @@ void main() {
       matDone = true;
       bool isBal = (uMaterialId >= 2.5 && uMaterialId < 3.5);
       bool isVisne = (uMaterialId >= 12.5);
-      float crystal = smoothstep(0.14, 0.88, luma(stoneTex));
+      vec3 albedoMean = isVisne
+          ? vec3(0.447, 0.080, 0.030)
+          : (isBal ? vec3(0.77, 0.41, 0.41) : vec3(0.765, 0.196, 0.050));
+      float lmAmber = luma(albedoMean);
+      float crystal = smoothstep(lmAmber - 0.14, lmAmber + 0.14, luma(stoneTex));
+      vec3 relAmber = stoneTex / albedoMean;
+      vec3 balTint = clamp(vec3(relAmber.rg, 1.0), vec3(0.55), vec3(1.7));
       vec3 sigma = isVisne
           ? mix(vec3(0.46, 5.40, 2.35), vec3(0.62, 6.40, 3.10), uPatina)
           : (isBal
@@ -296,7 +305,7 @@ void main() {
       opticalDepth = max(opticalDepth * mix(1.18, 0.82, crystal), 0.10);
 
       vec3 transmittance = exp(-sigma * opticalDepth);
-      vec3 glassBody = transmittance * (0.86 + 1.10 * oppLight * smoothstep(0.06, 0.78, nz)) * uLightColor;
+      vec3 glassBody = transmittance * (0.86 + 1.10 * oppLight * smoothstep(0.06, 0.78, nz)) * uLightColor * balTint;
 
       float boreZone = smoothstep(0.15, 0.23, tClamped) * (1.0 - smoothstep(0.77, 0.85, tClamped));
       float pinch = mix(0.68, 1.14, smoothstep(0.85, 0.50, tClamped) * smoothstep(0.15, 0.50, tClamped));
@@ -339,7 +348,7 @@ void main() {
       float limb = smoothstep(0.05, 0.84, 1.0 - nz * 0.68);
       vec3 bodyCol = mix(
         vec3(0.012, 0.055, 0.032),
-        jadeTex * mix(uBaseCol * 1.45, vec3(0.14, 0.54, 0.34), 0.42),
+        jadeTex * 1.2,
         0.84
       );
       vec3 mintGlow = vec3(0.18, 0.88, 0.52) * (0.18 * ndotlInner + 0.62 * oppLight * limb) * uLightColor;
@@ -350,14 +359,15 @@ void main() {
     }
     if (!matDone && uMaterialId < 4.5) {
       matDone = true;
-      float swirl = smoothstep(0.18, 0.88, luma(stoneTex));
+      float swirl = smoothstep(0.52, 0.86, luma(stoneTex));
       float milkyWave = 0.5 + 0.5 * sin(texU * 12.0 + texV * 7.0 + swirl * 3.5);
       float opalescence = mix(swirl, milkyWave, 0.45) * (0.65 + 0.35 * nz);
       vec3 sigma = mix(vec3(0.14, 0.56, 3.4), vec3(0.22, 0.88, 4.8), uPatina);
 
       float oppLight = pow(clamp(dot(Ncoat, -L) * 0.55 + 0.45, 0.0, 1.0), 1.65);
       float opticalDepth = mix(1.9, 0.35, oppLight * smoothstep(0.05, 0.72, nz)) + (1.0 - nz * 0.65) * 0.85;
-      vec3 honeyGlass = exp(-sigma * opticalDepth);
+      vec3 honeyGlass = exp(-sigma * opticalDepth) *
+          clamp(vec3(stoneTex.rg / vec2(0.98, 0.72), 1.0), vec3(0.7), vec3(1.25));
       vec3 butterMilk = mix(vec3(0.96, 0.74, 0.28), vec3(1.00, 0.90, 0.60), milkyWave);
 
       vec3 bodyCol = mix(honeyGlass, butterMilk * (0.28 + 0.78 * ndotlInner), 0.48 * opalescence + 0.16) * uLightColor;
@@ -374,12 +384,9 @@ void main() {
     }
     if (!matDone && uMaterialId < 5.5) {
       matDone = true;
-      float grainStreak = smoothstep(0.20, 0.85, luma(texture(uStoneTex, vec2(fract(texU * 1.4), texV * 0.6)).rgb));
       float poreSeed = hash21(floor(vec2(texU * 160.0, texV * 85.0)));
-      float pores = smoothstep(0.92, 0.99, poreSeed) * 0.55;
-      vec3 freshWood = mix(vec3(0.32, 0.14, 0.04), vec3(0.56, 0.28, 0.09), grainStreak);
-      vec3 agedEbony = mix(vec3(0.08, 0.028, 0.008), vec3(0.22, 0.09, 0.025), grainStreak);
-      vec3 kukaCol = mix(freshWood, agedEbony, uPatina) * (1.0 - pores);
+      float pores = smoothstep(0.94, 0.99, poreSeed) * 0.35;
+      vec3 kukaCol = mix(stoneTex * 1.9, stoneTex * 0.85, uPatina) * (1.0 - pores);
 
       float diff = pow(ndotlInner, 1.15);
       float waxGloss = 0.72 + 0.24 * uPatina;
@@ -389,9 +396,8 @@ void main() {
     }
     if (!matDone && uMaterialId < 6.5) {
       matDone = true;
-      float vein = smoothstep(0.25, 0.85, luma(stoneTex));
-      vec3 ultramarine = mix(vec3(0.025, 0.075, 0.28), vec3(0.10, 0.25, 0.62), vein);
-      float calcite = smoothstep(0.84, 0.96, luma(stoneTex)) * 0.35;
+      vec3 ultramarine = stoneTex * 1.6 + vec3(0.004, 0.008, 0.02);
+      float calcite = smoothstep(0.42, 0.80, luma(stoneTex)) * 0.55;
       vec3 lapisBody = mix(ultramarine, vec3(0.72, 0.78, 0.92), calcite);
 
       float pyriteCell = hash21(floor(vec2(texU * 135.0, texV * 185.0)));
@@ -405,11 +411,7 @@ void main() {
     }
     if (!matDone && uMaterialId < 7.5) {
       matDone = true;
-      float swirl = smoothstep(0.15, 0.88, luma(stoneTex));
-      float band = 0.5 + 0.5 * sin(texV * 22.0 + swirl * 6.0 + texU * 2.5);
-      float hair = smoothstep(0.86, 0.98, 0.5 + 0.5 * sin(texV * 38.0 + swirl * 9.0));
-      vec3 agateBody = mix(vec3(0.14, 0.014, 0.012), vec3(0.56, 0.075, 0.032), band);
-      agateBody = mix(agateBody, vec3(0.88, 0.42, 0.24), hair * 0.42);
+      vec3 agateBody = stoneTex * vec3(0.88, 0.72, 0.72);
       float oppLight = pow(clamp(dot(Ncoat, -L) * 0.5 + 0.50, 0.0, 1.0), 1.55);
       float limb = smoothstep(0.05, 0.84, 1.0 - nz * 0.68);
       vec3 rubyGlow = vec3(0.92, 0.16, 0.04) * (0.14 * ndotlInner + 0.58 * oppLight * limb) * uLightColor;
@@ -419,22 +421,15 @@ void main() {
     }
     if (!matDone && uMaterialId < 8.5) {
       matDone = true;
-      float swirl = smoothstep(0.16, 0.86, luma(stoneTex));
-      vec3 skyTurq = mix(vec3(0.06, 0.56, 0.64), vec3(0.24, 0.80, 0.84), swirl);
-      vec3 patGreen = mix(vec3(0.05, 0.48, 0.45), vec3(0.18, 0.70, 0.62), swirl);
-      vec3 baseTurq = mix(skyTurq, patGreen, uPatina);
-      float matrixDist = abs(luma(stoneTex) - 0.52);
-      float spiderVein = smoothstep(0.055, 0.014, matrixDist) *
-          smoothstep(0.25, 0.80, hash21(floor(vec2(texU * 36.0, texV * 54.0))) + 0.35);
-      vec3 turqBody = mix(baseTurq, vec3(0.11, 0.07, 0.04), spiderVein * 0.86);
+      vec3 turqBody = stoneTex * 0.9 * mix(vec3(1.0), vec3(0.78, 0.96, 0.84), uPatina);
       vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.84);
       stoneCol = turqBody * (0.24 + 0.88 * ndotlInner) * uLightColor + glassHi * 0.82;
       stoneBounce = vec3(0.08, 0.40, 0.44);
     }
     if (!matDone && uMaterialId < 9.5) {
       matDone = true;
-      float fiber = 0.5 + 0.5 * sin(texV * 44.0 + sin(phi + uSpin) * 1.4 + luma(stoneTex) * 3.8);
-      vec3 bronzeBase = mix(vec3(0.10, 0.042, 0.008), vec3(0.42, 0.20, 0.04), fiber);
+      float fiber = smoothstep(0.10, 0.62, luma(stoneTex));
+      vec3 bronzeBase = stoneTex * 1.05;
       vec3 H = normalize(L + V);
       float chatBand = exp(-pow(dot(Ncoat, vec3(0.0, 1.0, 0.0)) * 3.4 - H.y * 2.2, 2.0)) *
           smoothstep(0.15, 0.75, nz);
@@ -445,8 +440,8 @@ void main() {
     }
     if (!matDone && uMaterialId < 10.5) {
       matDone = true;
-      float swirl = smoothstep(0.18, 0.86, luma(stoneTex));
-      vec3 pearlBase = mix(vec3(0.68, 0.65, 0.59), vec3(0.84, 0.81, 0.75), swirl);
+      float swirl = smoothstep(0.78, 0.97, luma(stoneTex));
+      vec3 pearlBase = stoneTex * 0.80;
       float iridPhase = ndotv * 1.45 + swirl * 0.45;
       vec3 irid = 0.5 + 0.5 * cos(6.28318 * (iridPhase + vec3(0.0, 0.33, 0.67)));
       float iridStrength = pow(1.0 - ndotv, 1.35) * 0.22;
@@ -458,7 +453,7 @@ void main() {
     }
     if (!matDone && uMaterialId < 11.5) {
       matDone = true;
-      float crystal = smoothstep(0.14, 0.88, luma(stoneTex));
+      float crystal = smoothstep(0.10, 0.50, luma(stoneTex));
       vec3 sigma = mix(vec3(1.15, 3.85, 0.62), vec3(1.45, 4.45, 0.85), uPatina);
       float oppLight = pow(clamp(dot(Ncoat, -L) * 0.55 + 0.45, 0.0, 1.0), 1.75);
       float forwardScatter = pow(clamp(ndotlCoat * 0.70 + 0.22, 0.0, 1.0), 1.35);
@@ -468,7 +463,8 @@ void main() {
       opticalDepth = max(opticalDepth * mix(1.15, 0.84, crystal), 0.12);
 
       vec3 transmittance = exp(-sigma * opticalDepth);
-      vec3 glassBody = transmittance * (0.88 + 1.06 * oppLight * smoothstep(0.06, 0.78, nz)) * uLightColor;
+      vec3 glassBody = transmittance * (0.88 + 1.06 * oppLight * smoothstep(0.06, 0.78, nz)) * uLightColor *
+          clamp(stoneTex / vec3(0.42, 0.21, 0.50), vec3(0.6), vec3(1.6));
 
       float boreZone = smoothstep(0.15, 0.23, tClamped) * (1.0 - smoothstep(0.77, 0.85, tClamped));
       float pinch = mix(0.68, 1.14, smoothstep(0.85, 0.50, tClamped) * smoothstep(0.15, 0.50, tClamped));
@@ -491,12 +487,9 @@ void main() {
     }
     if (!matDone && uMaterialId < 12.5) {
       matDone = true;
-      float grainStreak = 0.5 + 0.5 * sin(texU * 24.0 + sin(texV * 9.0) * 1.8 + luma(stoneTex) * 2.5);
       float poreSeed = hash21(floor(vec2(texU * 150.0, texV * 88.0)));
-      float pores = smoothstep(0.93, 0.99, poreSeed) * 0.48;
-      vec3 freshRose = mix(vec3(0.24, 0.055, 0.032), vec3(0.52, 0.14, 0.075), grainStreak);
-      vec3 agedBurgundy = mix(vec3(0.11, 0.018, 0.012), vec3(0.30, 0.065, 0.038), grainStreak);
-      vec3 roseCol = mix(freshRose, agedBurgundy, uPatina) * (1.0 - pores);
+      float pores = smoothstep(0.95, 0.99, poreSeed) * 0.30;
+      vec3 roseCol = mix(stoneTex * 1.25, stoneTex * 0.70, uPatina) * (1.0 - pores);
 
       float diff = pow(ndotlInner, 1.12);
       float waxGloss = 0.78 + 0.16 * uPatina;
@@ -506,11 +499,7 @@ void main() {
     }
     if (!matDone && uMaterialId < 14.5) {
       matDone = true;
-      float ringCoord = length(vec2((texU - 0.5) * 2.4, (texV - 0.5) * 2.0)) * 18.0 + luma(stoneTex) * 5.2;
-      float bands = 0.5 + 0.5 * sin(ringCoord + sin(ringCoord * 0.45) * 1.4);
-      float fineBand = 0.5 + 0.5 * sin(ringCoord * 3.1 + texU * 8.0);
-      vec3 malCol = mix(vec3(0.012, 0.09, 0.038), vec3(0.04, 0.38, 0.16), smoothstep(0.15, 0.85, bands));
-      malCol = mix(malCol, vec3(0.24, 0.72, 0.40), smoothstep(0.68, 0.96, fineBand) * 0.55);
+      vec3 malCol = stoneTex * 0.9;
       vec3 glassHi = studioSoftbox(Ncoat, V, L, rimL, uLightColor, 0.90);
       stoneCol = malCol * (0.22 + 0.90 * ndotlInner) * uLightColor + glassHi * 0.90;
       stoneBounce = vec3(0.05, 0.34, 0.14);

@@ -115,7 +115,7 @@ void main() {
   float radialVig = smoothstep(1.12, 0.18, length(edgeD));
   float vig = vigY * (0.28 + 0.72 * radialVig);
 
-  // 6 procedural studio backdrop surfaces (kept low-key so beads remain the hero)
+  // 2 procedural studio backdrop surfaces (kept low-key so beads remain the hero)
   vec3 bg = vec3(0.0);
   float surfaceShadowStrength = 0.0;
 
@@ -123,28 +123,9 @@ void main() {
     // 1: Saf OLED
     bg = uBgTint * (spotPool * 0.65) * vigY;
     surfaceShadowStrength = 0.0;
-  } else if (uBackdrop >= 1.5 && uBackdrop < 2.5) {
-    // 2: Ceviz Masa (oiled Ottoman walnut cathedral grain + satin wood reflection)
-    float n = fbm(px * vec2(0.012, 0.0035));
-    float ring = 0.5 + 0.5 * sin(px.x * 0.048 + n * 7.5 + sin(px.y * 0.008) * 1.2);
-    float microFiber = vnoise(px * vec2(0.35, 0.06)) * 0.14;
-    vec3 walnutCol = mix(vec3(0.032, 0.014, 0.006), vec3(0.16, 0.075, 0.032), ring);
-    walnutCol *= (0.90 + microFiber);
-    float woodSheen = (0.22 + 0.88 * spotPool) * (0.85 + 0.15 * ring);
-    bg = (walnutCol * woodSheen * uLightColor + uBgTint * spotPool * 0.45) * vig;
-    surfaceShadowStrength = 0.85;
-  } else if (uBackdrop >= 2.5 && uBackdrop < 3.5) {
-    // 3: Koyu Mermer (Nero Marquina smoky dark slate + warm-gold & silver veins)
-    float m = fbm(px * 0.0065);
-    float ridge1 = pow(1.0 - abs(fbm(px * vec2(0.009, 0.011) + vec2(m * 1.8)) * 2.0 - 1.0), 8.0);
-    float ridge2 = pow(1.0 - abs(fbm(px * vec2(0.016, 0.013) + vec2(4.2 - m)) * 2.0 - 1.0), 10.0);
-    vec3 slate = mix(vec3(0.032, 0.036, 0.048), vec3(0.105, 0.120, 0.150), m);
-    slate = mix(slate, vec3(0.28, 0.30, 0.35), clamp(ridge1 * 0.65, 0.0, 0.7));
-    slate += vec3(0.38, 0.31, 0.18) * clamp(ridge2 * 0.72, 0.0, 0.7);
-    bg = (slate * (0.24 + 0.86 * spotPool) * uLightColor + uBgTint * spotPool * 0.35) * vig;
-    surfaceShadowStrength = 0.80;
   } else if (uBackdrop >= 3.5) {
-    // 4..9: photographic backdrop textures (4=768x1376, 5..9=864x1536 sharp)
+    // 4..17: photographic backdrop textures (4=768x1376, others 864x1536 sharp)
+    //   10 Ceviz · 11 Mermer · 12 Altın Duman · 13 Kandil · 14 Ahşap Kemer · 15 Arduvaz · 16 İstanbul · 17 Deri
     //   4 İznik Çini · 5 Zümrüt Kadife · 6 Lacivert Mermer · 7 Bordo Kadife · 8 Turkuaz Çini · 9 Fecir Gökyüzü
     float gammaK = 1.62;
     float vigBase = 0.74;
@@ -169,10 +150,21 @@ void main() {
       // Turkuaz Çini: bright & crisp ceramic tile center with shaded header band
       gammaK = 1.88; vigBase = 0.62; lightBase = 0.52; lightGain = 0.44; tintK = 0.08;
       surfaceShadowStrength = 0.84;
-    } else if (uBackdrop >= 8.5) {
+    } else if (uBackdrop >= 8.5 && uBackdrop < 9.5) {
       // Fecir Gökyüzü: dawn sky clouds & warm horizon
       gammaK = 1.55; vigBase = 0.76; lightBase = 0.68; lightGain = 0.40; tintK = 0.10;
       surfaceShadowStrength = 0.68;
+    } else if (uBackdrop >= 9.5) {
+      // New photographic set: softer gamma so dark showpieces keep their glow.
+      gammaK = 1.34; vigBase = 0.78; lightBase = 0.70; lightGain = 0.42; tintK = 0.08;
+      surfaceShadowStrength = 0.80;
+      if ((uBackdrop >= 11.5 && uBackdrop < 13.5) || (uBackdrop >= 15.5 && uBackdrop < 16.5)) {
+        // Altın Duman, Kandil Işığı, İstanbul Gecesi: low-key, glow-driven
+        gammaK = 1.18; lightBase = 0.74; tintK = 0.06;
+      } else if (uBackdrop >= 16.5) {
+        // Deri: already darkened in the asset
+        gammaK = 1.45; lightBase = 0.68;
+      }
     }
     vec2 texUv = coverUv(uv, uSize, imgAspect);
     vec3 rawTex = texture(uBackdropTex, texUv).rgb;

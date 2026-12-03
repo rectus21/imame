@@ -37,7 +37,6 @@ class ImameWidgetProvider : AppWidgetProvider() {
         val currentBead = prefs.getInt(KEY_BEAD_COUNT, 0)
         val currentRound = prefs.getInt(KEY_ROUND_COUNT, 0)
         val currentLifetime = prefs.getInt(KEY_LIFETIME_COUNT, 0)
-        val currentPending = prefs.getInt(KEY_PENDING_DELTA, 0)
         val storedTodayKey = prefs.getString(KEY_TODAY_KEY, "") ?: ""
         val currentTodayKey = todayKey()
         val baseToday = if (storedTodayKey == currentTodayKey) {
@@ -50,14 +49,20 @@ class ImameWidgetProvider : AppWidgetProvider() {
         val nextBead = if (rawNext >= beadMode) 0 else rawNext
         val nextRound = if (rawNext >= beadMode) currentRound + 1 else currentRound
 
-        prefs.edit()
-            .putInt(KEY_BEAD_COUNT, nextBead)
-            .putInt(KEY_ROUND_COUNT, nextRound)
-            .putInt(KEY_TODAY_COUNT, baseToday + 1)
-            .putString(KEY_TODAY_KEY, currentTodayKey)
-            .putInt(KEY_LIFETIME_COUNT, currentLifetime + 1)
-            .putInt(KEY_PENDING_DELTA, currentPending + 1)
-            .apply()
+        // Same lock as claimPendingDelta: a tap can never be read-modified-
+        // written while the app is claiming, and commit() makes it durable
+        // before the app can see it.
+        synchronized(DELTA_LOCK) {
+            val pendingNow = prefs.getInt(KEY_PENDING_DELTA, 0)
+            prefs.edit()
+                .putInt(KEY_BEAD_COUNT, nextBead)
+                .putInt(KEY_ROUND_COUNT, nextRound)
+                .putInt(KEY_TODAY_COUNT, baseToday + 1)
+                .putString(KEY_TODAY_KEY, currentTodayKey)
+                .putInt(KEY_LIFETIME_COUNT, currentLifetime + 1)
+                .putInt(KEY_PENDING_DELTA, pendingNow + 1)
+                .commit()
+        }
 
         if (prefs.getBoolean(KEY_HAPTICS_ENABLED, true)) {
             triggerHapticTap(context)
@@ -82,6 +87,10 @@ class ImameWidgetProvider : AppWidgetProvider() {
         private const val KEY_HAPTICS_ENABLED = "hapticsEnabled"
         private const val KEY_ACCENT_ARGB = "accentArgb"
         private const val KEY_PENDING_DELTA = "pendingDelta"
+        private const val KEY_INFLIGHT_DELTA = "inflightDelta"
+        private const val KEY_INFLIGHT_TXN = "inflightTxn"
+        private const val KEY_LAST_TXN = "lastTxn"
+        private val DELTA_LOCK = Any()
 
         fun todayKey(): String =
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -107,13 +116,49 @@ class ImameWidgetProvider : AppWidgetProvider() {
             updateAllWidgets(context)
         }
 
-        fun consumePendingDelta(context: Context): Int {
+        /**
+         * Moves the taps made on the widget from "pending" to "in flight" in one
+         * locked, committed step and returns them with a transaction id.
+         * They stay in flight (same id) until [ackPendingDelta], so a crash
+         * between claiming and saving loses nothing, and the app can recognise
+         * a claim it already credited.
+         */
+        fun claimPendingDelta(context: Context): Map<String, Int> {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val pending = prefs.getInt(KEY_PENDING_DELTA, 0)
-            if (pending > 0) {
-                prefs.edit().putInt(KEY_PENDING_DELTA, 0).apply()
+            synchronized(DELTA_LOCK) {
+                var inflight = prefs.getInt(KEY_INFLIGHT_DELTA, 0)
+                var txn = prefs.getInt(KEY_INFLIGHT_TXN, 0)
+                if (inflight <= 0) {
+                    val pending = prefs.getInt(KEY_PENDING_DELTA, 0)
+                    if (pending > 0) {
+                        inflight = pending
+                        txn = prefs.getInt(KEY_LAST_TXN, 0) + 1
+                        prefs.edit()
+                            .putInt(KEY_PENDING_DELTA, 0)
+                            .putInt(KEY_INFLIGHT_DELTA, inflight)
+                            .putInt(KEY_INFLIGHT_TXN, txn)
+                            .putInt(KEY_LAST_TXN, txn)
+                            .commit()
+                    } else {
+                        inflight = 0
+                        txn = 0
+                    }
+                }
+                return mapOf("delta" to inflight, "txn" to txn)
             }
-            return if (pending > 0) pending else 0
+        }
+
+        /** Drops the in-flight claim [txn] once the app has stored it. */
+        fun ackPendingDelta(context: Context, txn: Int) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            synchronized(DELTA_LOCK) {
+                if (prefs.getInt(KEY_INFLIGHT_TXN, 0) == txn) {
+                    prefs.edit()
+                        .putInt(KEY_INFLIGHT_DELTA, 0)
+                        .putInt(KEY_INFLIGHT_TXN, 0)
+                        .commit()
+                }
+            }
         }
 
         fun updateAllWidgets(context: Context) {
@@ -147,7 +192,7 @@ class ImameWidgetProvider : AppWidgetProvider() {
             val lang = prefs.getString(KEY_LANGUAGE_CODE, "tr") ?: "tr"
 
             val views = RemoteViews(context.packageName, R.layout.imame_widget)
-            views.setTextViewText(R.id.widget_brand, "İMAME")
+            views.setTextViewText(R.id.widget_brand, "TesbihEl")
             views.setTextViewText(R.id.widget_dhikr_title, dhikrTitle)
             if (dhikrArabic.isBlank()) {
                 views.setViewVisibility(R.id.widget_dhikr_arabic, View.GONE)

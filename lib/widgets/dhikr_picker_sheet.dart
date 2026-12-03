@@ -43,6 +43,15 @@ class _DhikrPickerSheetState extends State<DhikrPickerSheet> {
     super.dispose();
   }
 
+  bool get _titleValid => _titleCtrl.text.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-evaluate the save button / warning as the title is typed.
+    _titleCtrl.addListener(() => setState(() {}));
+  }
+
   void _saveCustom() {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) return;
@@ -141,6 +150,8 @@ class _DhikrPickerSheetState extends State<DhikrPickerSheet> {
                           hintStyle: const TextStyle(
                             color: ImameSheetTheme.mutedInk,
                           ),
+                          errorText:
+                              _titleValid ? null : s.customTitleRequired,
                           isDense: true,
                         ),
                       ),
@@ -196,7 +207,7 @@ class _DhikrPickerSheetState extends State<DhikrPickerSheet> {
                             backgroundColor: accent,
                             foregroundColor: const Color(0xFF0A0C10),
                           ),
-                          onPressed: _saveCustom,
+                          onPressed: _titleValid ? _saveCustom : null,
                           child: Text(s.save),
                         ),
                       ),

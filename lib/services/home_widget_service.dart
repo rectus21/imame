@@ -102,16 +102,47 @@ class HomeWidgetService {
     }
   }
 
-  /// Atomically retrieves and clears any `+1` taps performed directly on the widget.
-  Future<int> consumePendingDelta() async {
+  /// Claims the `+1` taps made directly on the widget.
+  ///
+  /// The native side moves them from "pending" to "in flight" in one locked
+  /// step and tags them with an increasing transaction id. They stay in flight
+  /// (and are returned again with the same id) until [ackPendingDelta], so
+  /// nothing is lost if the app dies before the taps are saved, and the id lets
+  /// the caller recognise a claim it already credited.
+  Future<WidgetDeltaClaim> claimPendingDelta() async {
     try {
-      final delta = await channel.invokeMethod<int>('consumePendingDelta');
-      if (delta == null || delta <= 0) return 0;
-      return delta;
+      final raw = await channel.invokeMethod<Object?>('claimPendingDelta');
+      if (raw is Map) {
+        final delta = (raw['delta'] as num?)?.toInt() ?? 0;
+        final txn = (raw['txn'] as num?)?.toInt() ?? 0;
+        if (delta > 0 && txn > 0) return WidgetDeltaClaim(delta, txn);
+      }
+      return WidgetDeltaClaim.none;
     } on MissingPluginException {
-      return 0;
+      return WidgetDeltaClaim.none;
     } on PlatformException {
-      return 0;
+      return WidgetDeltaClaim.none;
     }
   }
+
+  /// Tells the native side that claim [txn] is safely stored.
+  Future<void> ackPendingDelta(int txn) async {
+    try {
+      await channel.invokeMethod<void>('ackPendingDelta', {'txn': txn});
+    } on MissingPluginException {
+      // Unsupported platform
+    } on PlatformException {
+      // Non-fatal: the claim is re-sent and recognised by its id.
+    }
+  }
+}
+
+/// Widget taps handed over by [HomeWidgetService.claimPendingDelta].
+class WidgetDeltaClaim {
+  const WidgetDeltaClaim(this.delta, this.txn);
+
+  static const WidgetDeltaClaim none = WidgetDeltaClaim(0, 0);
+
+  final int delta;
+  final int txn;
 }

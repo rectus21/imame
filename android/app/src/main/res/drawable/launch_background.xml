@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pure #000000 OLED launch splash screen with centered Imame emblem -->
+<!-- Pure #000000 OLED launch splash screen with centered TesbihEl emblem -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@android:color/black" />
 
