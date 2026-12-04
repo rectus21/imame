@@ -4,4 +4,5 @@
     <color name="imame_widget_ivory">#FFFDF8</color>
     <color name="imame_widget_title">#E8DEC8</color>
     <color name="imame_widget_muted">#B8AA90</color>
+	<color name="ic_launcher_background">#012510</color>
 </resources>
