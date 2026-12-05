@@ -3,3 +3,15 @@ storePassword=CHANGE_ME
 keyPassword=CHANGE_ME
 keyAlias=imame
 storeFile=imame-upload-keystore.jks
+
+# --- CI (GitHub Actions: .github/workflows/android-release.yml) ---
+# Add these 4 repository secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64    base64 of the .jks file
+#   ANDROID_KEYSTORE_PASSWORD  -> storePassword
+#   ANDROID_KEY_ALIAS          -> keyAlias
+#   ANDROID_KEY_PASSWORD       -> keyPassword
+# Create the base64 value:
+#   Linux/macOS:        base64 -w0 upload.jks     (macOS: base64 -i upload.jks)
+#   Windows PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("upload.jks"))
+# Local release build without a key (debug-signed, never upload to Play):
+#   flutter build appbundle --release --android-project-arg allowDebugSigning=true
