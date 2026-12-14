@@ -78,7 +78,7 @@ class ImameQuickBar extends StatelessWidget {
   }
 }
 
-class _QuickBarItem extends StatelessWidget {
+class _QuickBarItem extends StatefulWidget {
   const _QuickBarItem({
     required this.icon,
     required this.label,
@@ -94,48 +94,79 @@ class _QuickBarItem extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_QuickBarItem> createState() => _QuickBarItemState();
+}
+
+class _QuickBarItemState extends State<_QuickBarItem> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) {
+      setState(() => _pressed = value);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final fg = selected ? accentColor : ImameSheetTheme.ivoryInk;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final fg = widget.selected ? widget.accentColor : ImameSheetTheme.ivoryInk;
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            color:
-                selected ? accentColor.withValues(alpha: 0.15) : Colors.transparent,
-            border: Border.all(
-              color: selected
-                  ? accentColor.withValues(alpha: 0.62)
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.95 : 1.0,
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 100),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              color: widget.selected
+                  ? widget.accentColor.withValues(alpha: 0.15)
                   : Colors.transparent,
-              width: 0.9,
+              border: Border.all(
+                color: widget.selected
+                    ? widget.accentColor.withValues(alpha: 0.62)
+                    : Colors.transparent,
+                width: 0.9,
+              ),
             ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 20,
-                color: fg.withValues(alpha: selected ? 1 : 0.9),
-                shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 8)],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Marcellus',
-                  fontSize: 10.5,
-                  letterSpacing: 0.4,
-                  color: fg.withValues(alpha: selected ? 1 : 0.9),
-                  shadows: const [Shadow(color: Color(0xE6000000), blurRadius: 8)],
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  widget.icon,
+                  size: 20,
+                  color: fg.withValues(alpha: widget.selected ? 1 : 0.9),
+                  shadows: const [
+                    Shadow(color: Color(0xE6000000), blurRadius: 8),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Marcellus',
+                    fontSize: 10.5,
+                    letterSpacing: 0.4,
+                    color: fg.withValues(alpha: widget.selected ? 1 : 0.9),
+                    shadows: const [
+                      Shadow(color: Color(0xE6000000), blurRadius: 8),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

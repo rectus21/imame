@@ -6,6 +6,7 @@ import 'package:tesbih_3d/services/tesbih_physics.dart';
 import 'package:tesbih_3d/widgets/counter_actions.dart';
 import 'package:tesbih_3d/widgets/fit_title.dart';
 import 'package:tesbih_3d/widgets/quick_bar.dart';
+import 'package:tesbih_3d/widgets/rolling_counter.dart';
 import 'package:tesbih_3d/widgets/stats_sheet.dart';
 import 'package:tesbih_3d/widgets/studio_rail.dart';
 
@@ -288,6 +289,67 @@ void main() {
       expect(find.text('7 Gün'), findsOneWidget);
       expect(find.text('250'), findsOneWidget);
       expect(find.text('%50'), findsOneWidget);
+    });
+  });
+
+  group('Micro-polish (tabular figures & tap-down scale)', () {
+    testWidgets('RollingCounter enforces FontFeature.tabularFigures',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: RollingCounter(
+              value: 18,
+              style: TextStyle(fontSize: 32),
+            ),
+          ),
+        ),
+      );
+      final text = tester.widget<Text>(find.text('18'));
+      expect(
+        text.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+    });
+
+    testWidgets('ImameQuickBar scales down on tapDown and settles on release',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ImameQuickBar(
+                strings: _tr,
+                accentColor: _accent,
+                onZikir: () {},
+                onStudio: () {},
+                onStats: () {},
+                onSettings: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final itemScaleFinder = find
+          .ancestor(
+            of: find.text(_tr.quickStudio),
+            matching: find.byType(AnimatedScale),
+          )
+          .first;
+      expect(tester.widget<AnimatedScale>(itemScaleFinder).scale, 1.0);
+
+      final gesture = await tester.press(find.text(_tr.quickStudio));
+      await tester.pump();
+      expect(
+        tester.widget<AnimatedScale>(itemScaleFinder).scale,
+        lessThan(1.0),
+      );
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedScale>(itemScaleFinder).scale, 1.0);
     });
   });
 }

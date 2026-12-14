@@ -41,6 +41,7 @@ class ImameCounterActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = strings;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,7 +64,9 @@ class ImameCounterActions extends StatelessWidget {
               child: IgnorePointer(
                 child: AnimatedOpacity(
                   opacity: resetArmed && hintVisible ? 1 : 0,
-                  duration: const Duration(milliseconds: 180),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
                   child: Container(
                     width: 84,
                     padding:
@@ -106,7 +109,7 @@ class ImameCounterActions extends StatelessWidget {
   }
 }
 
-class _OrbAction extends StatelessWidget {
+class _OrbAction extends StatefulWidget {
   const _OrbAction({
     required this.icon,
     required this.label,
@@ -126,42 +129,76 @@ class _OrbAction extends StatelessWidget {
   final bool active;
 
   @override
+  State<_OrbAction> createState() => _OrbActionState();
+}
+
+class _OrbActionState extends State<_OrbAction> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) {
+      setState(() => _pressed = value);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _OrbAction oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pressed) {
+      _pressed = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     const ink = Color(0xFFF3EDE3);
-    final fg = !enabled
+    final fg = !widget.enabled
         ? ink.withValues(alpha: 0.28)
-        : (active ? accentColor : ink.withValues(alpha: 0.85));
+        : (widget.active ? widget.accentColor : ink.withValues(alpha: 0.85));
     return Semantics(
       button: true,
-      enabled: enabled,
-      label: label,
+      enabled: widget.enabled,
+      label: widget.label,
       excludeSemantics: true,
       child: Tooltip(
-        message: label,
+        message: widget.label,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: enabled ? onTap : null,
-          child: ClipOval(
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: active
-                      ? accentColor.withValues(alpha: 0.18)
-                      : const Color(0x780B0D11),
-                  border: Border.all(
-                    color: active
-                        ? accentColor.withValues(alpha: 0.85)
-                        : Colors.white
-                            .withValues(alpha: enabled ? 0.10 : 0.05),
-                    width: active ? 1.2 : 0.8,
+          onTapDown: widget.enabled ? (_) => _setPressed(true) : null,
+          onTapUp: widget.enabled ? (_) => _setPressed(false) : null,
+          onTapCancel: widget.enabled ? () => _setPressed(false) : null,
+          onTap: widget.enabled ? widget.onTap : null,
+          child: AnimatedScale(
+            scale: (_pressed && widget.enabled) ? 0.93 : 1.0,
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 100),
+            curve: Curves.easeOutCubic,
+            child: ClipOval(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: AnimatedContainer(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  width: widget.size,
+                  height: widget.size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.active
+                        ? widget.accentColor.withValues(alpha: 0.18)
+                        : const Color(0x780B0D11),
+                    border: Border.all(
+                      color: widget.active
+                          ? widget.accentColor.withValues(alpha: 0.85)
+                          : Colors.white
+                              .withValues(alpha: widget.enabled ? 0.10 : 0.05),
+                      width: widget.active ? 1.2 : 0.8,
+                    ),
                   ),
+                  child: Icon(widget.icon, size: widget.size * 0.47, color: fg),
                 ),
-                child: Icon(icon, size: size * 0.47, color: fg),
               ),
             ),
           ),

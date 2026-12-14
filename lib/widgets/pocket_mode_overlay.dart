@@ -70,6 +70,8 @@ class _PocketModeOverlayState extends State<PocketModeOverlay> {
   @override
   Widget build(BuildContext context) {
     final counterOpacity = _whisperBright ? 0.28 : 0.14;
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return ColoredBox(
       color: Colors.black,
@@ -100,7 +102,9 @@ class _PocketModeOverlayState extends State<PocketModeOverlay> {
               Center(
                 child: AnimatedOpacity(
                   opacity: counterOpacity,
-                  duration: const Duration(milliseconds: 280),
+                  duration: disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -126,6 +130,7 @@ class _PocketModeOverlayState extends State<PocketModeOverlay> {
                               fontSize: 54,
                               height: 0.95,
                               color: Color(0xFFF3EDE3),
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -136,6 +141,7 @@ class _PocketModeOverlayState extends State<PocketModeOverlay> {
                               fontSize: 13,
                               letterSpacing: 1.4,
                               color: Color(0xFFAFA79B),
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
                         ],

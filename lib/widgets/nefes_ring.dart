@@ -36,6 +36,8 @@ class NefesRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = size / 85.0;
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final target = beadMode > 0 ? (count / beadMode).clamp(0.0, 1.0) : 0.0;
     final brightAccent =
         Color.lerp(accentColor, const Color(0xFFFFF4DC), 0.32)!;
@@ -60,7 +62,9 @@ class NefesRing extends StatelessWidget {
                 ),
                 child: TweenAnimationBuilder<double>(
                   tween: Tween<double>(end: target),
-                  duration: const Duration(milliseconds: 260),
+                  duration: disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 260),
                   curve: Curves.easeOutCubic,
                   builder: (context, animProgress, child) {
                     return CustomPaint(
@@ -93,6 +97,9 @@ class NefesRing extends StatelessWidget {
                             fontSize: 10.5 * k,
                             letterSpacing: 1.1,
                             color: _crispSubInk,
+                            fontFeatures: const [
+                              ui.FontFeature.tabularFigures(),
+                            ],
                           ),
                         ),
                       ],
@@ -135,6 +142,7 @@ class NefesRing extends StatelessWidget {
                     fontSize: 11.2 * k,
                     letterSpacing: 1.5,
                     color: _crispRoundInk,
+                    fontFeatures: const [ui.FontFeature.tabularFigures()],
                     shadows: [
                       Shadow(
                         color: Color(0xCC000000),

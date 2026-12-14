@@ -137,6 +137,21 @@ class _ImameToastBannerState extends State<_ImameToastBanner>
     _controller.forward();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _controller.duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 240);
+    _controller.reverseDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 170);
+    if (reduceMotion &&
+        !_closing &&
+        _controller.status == AnimationStatus.forward) {
+      _controller.value = 1.0;
+    }
+  }
+
   Future<void> dismissAnimated() async {
     if (_closing || !mounted) return;
     _closing = true;

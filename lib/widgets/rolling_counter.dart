@@ -85,7 +85,15 @@ class _RollingCounterState extends State<RollingCounter> {
         child: Text(
           '${widget.value}',
           key: ValueKey<int>(widget.value),
-          style: widget.style,
+          style: widget.style.copyWith(
+            fontFeatures: [
+              ...?widget.style.fontFeatures,
+              if (!(widget.style.fontFeatures
+                      ?.contains(const FontFeature.tabularFigures()) ??
+                  false))
+                const FontFeature.tabularFigures(),
+            ],
+          ),
           textAlign: widget.textAlign,
         ),
       ),
