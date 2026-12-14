@@ -58,7 +58,7 @@
 <body>
   <main>
     <h1>TesbihEl — Gizlilik Politikası</h1>
-    <p class="muted">Son güncelleme: 28 Kasım 2026</p>
+    <p class="muted">Son güncelleme: 10 Aralık 2026</p>
     <p><strong>TesbihEl</strong>, tamamen çevrimdışı çalışan bir 3B dijital tesbih uygulamasıdır. Kullanıcı gizliliğine saygı duyar ve hiçbir kişisel veri toplamaz.</p>
 
     <h2>Toplanmayan Veriler</h2>
@@ -72,15 +72,18 @@
     <p>Zikir sayaçlarınız, seçtiğiniz tema/kesim/boyut tercihleri ve imame yazısı yalnızca cihazınızdaki yerel depolamada (<code>SharedPreferences</code> / <code>NSUserDefaults</code>) saklanır. JSON yedekleme tamamen kullanıcının kendi cihaz panosu üzerinden gerçekleşir.</p>
 
     <h2>Cihaz İzinleri</h2>
-    <p>Yalnızca dokunsal titreşim geri bildirimi için titreşim (<code>VIBRATE</code>) izni kullanılır.</p>
+    <ul>
+      <li><strong>Hareket Sensörü (iOS — <code>NSMotionUsageDescription</code>):</strong> Tesbih ışık yansıması ve püskül hareketlerinin telefon eğimine tepki vermesi için yalnızca cihaz içinde ve isteğe bağlı olarak kullanılır. Hiçbir sensör verisi kaydedilmez veya dışarı aktarılmaz.</li>
+      <li><strong>Titreşim (Android — <code>VIBRATE</code>):</strong> Dokunsal çekim geri bildirimi için kullanılır.</li>
+    </ul>
 
     <h2>İletişim</h2>
-    <p>Gizlilik ve destek soruları için: <a href="https://github.com/rectus21/imame/issues">github.com/rectus21/imame</a></p>
+    <p>Gizlilik ve destek soruları için: <a href="https://rectus21.github.io/imame/support.html">Destek Sayfası</a> veya <a href="https://github.com/rectus21/imame/issues">github.com/rectus21/imame/issues</a></p>
 
     <hr />
 
     <h1>TesbihEl — Privacy Policy (English)</h1>
-    <p class="muted">Last updated: November 28, 2026</p>
+    <p class="muted">Last updated: December 10, 2026</p>
     <p><strong>TesbihEl</strong> is a 100% offline 3D digital tasbeeh application. We do not collect, transmit, sell, or share any personal data.</p>
 
     <h2>Zero Data Collection &amp; No Tracking</h2>
@@ -90,10 +93,14 @@
     </ul>
 
     <h2>On-Device Storage &amp; Permissions</h2>
-    <p>Dhikr counts, visual craft selections, and optional engraving text are stored strictly on your device via standard platform preferences. Only the vibration permission (<code>VIBRATE</code>) is used for tactile haptic feedback.</p>
+    <p>Dhikr counts, visual craft selections, and optional engraving text are stored strictly on your device via standard platform preferences.</p>
+    <ul>
+      <li><strong>Motion Sensor (iOS — <code>NSMotionUsageDescription</code>):</strong> Optionally used strictly on-device so studio light reflections and tassel swing respond naturally to phone tilt. Motion data is never stored or transmitted.</li>
+      <li><strong>Haptics (Android — <code>VIBRATE</code>):</strong> Used for tactile bead-pull feedback.</li>
+    </ul>
 
     <h2>Contact</h2>
-    <p>For privacy or support inquiries: <a href="https://github.com/rectus21/imame/issues">github.com/rectus21/imame</a></p>
+    <p>For privacy or support inquiries: <a href="https://rectus21.github.io/imame/support.html">Support Page</a> or <a href="https://github.com/rectus21/imame/issues">github.com/rectus21/imame/issues</a></p>
   </main>
 </body>
 </html>

@@ -5,9 +5,9 @@
 Thank you for reviewing TesbihEl.
 
 - No Login / No Demo Account Required: TesbihEl is 100% offline and does not include user accounts, authentication, subscriptions, in-app purchases, or ads.
-- Core Usage: Drag a bead downward along the vertical cord to pull and count (or tap in Pocket Mode). Tap "Atölye" at the bottom to preview all 16 materials, 8 bead cuts (Beyzi, Silindir, Arpa, Kesme, etc.), 3 bead sizes, tassel styles, cord colors, and 10 studio backdrops. Tap "İmame" to open the engraving/imame customization sheet or the settings/guide icons at the top left.
+- Core Usage: Drag a bead downward along the vertical cord to pull and count (or tap in Pocket Mode). Use the bottom quick-access bar to switch Dhikr targets ("Zikir" / "Dhikr"), open the Atelier ("Atölye" / "Studio") to preview all 17 materials, 9 bead cuts, 3 bead sizes, 7 tassel styles, 8 cord colors, 16 studio backdrops, and imame engraving options, inspect Day/Week/Month statistics ("İstatistik" / "Stats"), or open Settings ("Ayarlar" / "Settings") and the post-prayer Tesbihat guide.
 - Permissions: Only device motion (NSMotionUsageDescription) is optionally used to tilt studio lighting reflections and tassel pendulum swing. No personal data is collected or transmitted anywhere.
-- Privacy Policy: Accessible offline inside Settings ("Gizlilik Politikası" / "Privacy Policy") and hosted at https://rectus21.github.io/imame/privacy-policy.html.
+- Privacy Policy & Support: Privacy Policy is accessible offline inside Settings ("Gizlilik Politikası" / "Privacy Policy") and hosted at https://rectus21.github.io/imame/privacy-policy.html. Support page: https://rectus21.github.io/imame/support.html.
 ```
 
 *(Türkçe Referans Özeti: Uygulama %100 çevrimdışıdır; giriş, demo hesabı, reklam veya uygulama içi satın alma yoktur. Yalnızca ışık/püskül eğimi için isteğe bağlı hareket sensörü kullanılır.)*
