@@ -125,73 +125,77 @@ class _TesbihScreenState extends State<TesbihScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_initializing) {
+    _tilt.setActive(state == AppLifecycleState.resumed && !_pocketMode);
+    if (state == AppLifecycleState.resumed && !_initializing && _initError == null) {
       unawaited(_syncPendingWidgetDelta());
     }
   }
 
+  CounterPersist _snapshot() => CounterPersist(
+        beadMode: _physics.beadMode,
+        beadCount: _physics.count,
+        roundCount: _physics.round,
+        lifetimeCount: _physics.lifetimeCount,
+        dailyCounts: Map.unmodifiable(_dailyCounts),
+        history: _history,
+      );
+
   Future<void> _pushWidgetSnapshot() async {
-    final beadCount = _physics.count;
-    final beadMode = _physics.beadMode;
-    final roundCount = _physics.round;
-    final lifetimeCount = _physics.lifetimeCount;
-    final dailyCounts = Map<String, int>.from(_dailyCounts);
-    final history = _history;
+    final data = _snapshot();
     final widgetSnapshot = WidgetSnapshot.fromAppState(
       dhikr: _dhikr,
-      beadCount: beadCount,
-      beadMode: beadMode,
-      roundCount: roundCount,
-      lifetimeCount: lifetimeCount,
-      dailyCounts: dailyCounts,
+      beadCount: data.beadCount,
+      beadMode: data.beadMode,
+      roundCount: data.roundCount,
+      lifetimeCount: data.lifetimeCount,
+      dailyCounts: data.dailyCounts,
       language: _language,
       hapticsEnabled: _audio.hapticsEnabled,
       accentColor: _theme.inkAccent,
     );
-    await _sync.saveSnapshot(
-      CounterPersist(
-        beadCount: beadCount,
-        roundCount: roundCount,
-        lifetimeCount: lifetimeCount,
-        dailyCounts: dailyCounts,
-        history: history,
-      ),
-      widget: widgetSnapshot,
+    try {
+      await _sync.saveSnapshot(
+        data,
+        widget: widgetSnapshot,
+      );
+    } catch (_) {
+      _showSaveError();
+    }
+  }
+
+  void _showSaveError() {
+    _showToast(
+      AppStrings(_language).counterSaveError,
+      icon: Icons.error_outline_rounded,
+      tone: ImameToastTone.error,
     );
+  }
+
+  // Boot and resume must apply a claim identically, including the day boundary.
+  CounterPersist _applyWidgetDelta(int delta) {
+    if (!mounted) throw StateError('screen disposed');
+    final now = DateTime.now();
+    final key = StorageService.dateKey(now);
+    setState(() {
+      _physics.applyExternalDelta(delta);
+      _dailyCounts = {..._dailyCounts, key: (_dailyCounts[key] ?? 0) + delta};
+      _history = _history.record(
+        _dhikr.id,
+        now,
+        amount: delta,
+        titleTr: _dhikr.titleTr,
+        titleEn: _dhikr.titleEn,
+      );
+    });
+    return _snapshot();
   }
 
   Future<void> _syncPendingWidgetDelta() async {
     try {
-      final credited = await _sync.consumeWidgetDelta((delta) {
-        // Not mounted: throw so the taps stay claimed and are re-delivered
-        // (and recognised by their id) on the next launch.
-        if (!mounted) throw StateError('screen disposed');
-        final now = DateTime.now();
-        final key = StorageService.dateKey(now);
-        final updatedDaily = Map<String, int>.from(_dailyCounts);
-        updatedDaily[key] = (updatedDaily[key] ?? 0) + delta;
-        final updatedHistory = _history.record(
-          _dhikr.id,
-          now,
-          amount: delta,
-          titleTr: _dhikr.titleTr,
-          titleEn: _dhikr.titleEn,
-        );
-        setState(() {
-          _physics.applyExternalDelta(delta);
-          _dailyCounts = updatedDaily;
-          _history = updatedHistory;
-        });
-        return CounterPersist(
-          beadCount: _physics.count,
-          roundCount: _physics.round,
-          lifetimeCount: _physics.lifetimeCount,
-          dailyCounts: updatedDaily,
-          history: updatedHistory,
-        );
-      });
+      final credited = await _sync.consumeWidgetDelta(_applyWidgetDelta);
       if (credited > 0 && mounted) await _pushWidgetSnapshot();
     } catch (_) {
+      _showSaveError();
       // Left in flight on purpose; retried on the next resume / launch.
     }
   }
@@ -199,13 +203,14 @@ class _TesbihScreenState extends State<TesbihScreen>
   Future<void> _boot() async {
     try {
       final saved = await _storage.load();
+      if (!mounted) return;
       final theme = TesbihTheme.byId(saved.themeId);
       final dhikr = DhikrItem.resolve(saved.dhikrId, saved.customDhikrs);
       _audio.soundEnabled = saved.soundEnabled;
       _audio.hapticsEnabled = saved.hapticsEnabled;
       unawaited(_audio.preloadTheme(theme.id));
       _tilt.setEnabled(saved.tiltLightEnabled);
-      _tilt.start();
+      _tilt.setActive(WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
 
       _physics = TesbihPhysics(
         beadMode: saved.beadMode,
@@ -214,27 +219,11 @@ class _TesbihScreenState extends State<TesbihScreen>
         initialLifetimeCount: saved.lifetimeCount,
       )..setMaterialWeight(TesbihPhysics.materialWeightFor(theme.id));
 
-      final bootDailyCounts = Map<String, int>.from(saved.dailyCounts);
-      var bootHistory = saved.history;
-      await _sync.consumeWidgetDelta((delta) {
-        _physics.applyExternalDelta(delta);
-        final key = StorageService.dateKey(DateTime.now());
-        bootDailyCounts[key] = (bootDailyCounts[key] ?? 0) + delta;
-        bootHistory = bootHistory.record(
-          dhikr.id,
-          DateTime.now(),
-          amount: delta,
-          titleTr: dhikr.titleTr,
-          titleEn: dhikr.titleEn,
-        );
-        return CounterPersist(
-          beadCount: _physics.count,
-          roundCount: _physics.round,
-          lifetimeCount: _physics.lifetimeCount,
-          dailyCounts: bootDailyCounts,
-          history: bootHistory,
-        );
-      });
+      _dhikr = dhikr;
+      _dailyCounts = saved.dailyCounts;
+      _history = saved.history;
+      await _sync.consumeWidgetDelta(_applyWidgetDelta);
+      if (!mounted) return;
 
       final patina = _physics.patinaProgress(enabled: saved.patinaEnabled);
       final results = await Future.wait([
@@ -252,7 +241,6 @@ class _TesbihScreenState extends State<TesbihScreen>
 
       setState(() {
         _theme = theme;
-        _dhikr = dhikr;
         _customDhikrs = saved.customDhikrs;
         _engraving = saved.engraving;
         _tasselStyle = saved.tasselStyle;
@@ -269,8 +257,6 @@ class _TesbihScreenState extends State<TesbihScreen>
         _zenModeEnabled = saved.zenModeEnabled;
         _tiltLightEnabled = saved.tiltLightEnabled;
         _volumeKeyCountEnabled = saved.volumeKeyCountEnabled;
-        _dailyCounts = bootDailyCounts;
-        _history = bootHistory;
         _shaders = results[0] as TasbeehShaders;
         _previews =
             BeadPreviewCache(shaders: _shaders!, engraver: _engraver);
@@ -414,7 +400,8 @@ class _TesbihScreenState extends State<TesbihScreen>
         break;
     }
 
-    final key = StorageService.dateKey(DateTime.now());
+    final nowTs = DateTime.now();
+    final key = StorageService.dateKey(nowTs);
     final updatedDaily = Map<String, int>.from(_dailyCounts);
     if (event.type == TesbihEventType.undone) {
       final cur = updatedDaily[key] ?? 0;
@@ -423,7 +410,6 @@ class _TesbihScreenState extends State<TesbihScreen>
       updatedDaily[key] = (updatedDaily[key] ?? 0) + 1;
     }
 
-    final nowTs = DateTime.now();
     setState(() {
       _resetArmed = false;
       _dailyCounts = updatedDaily;
@@ -682,7 +668,6 @@ class _TesbihScreenState extends State<TesbihScreen>
   Future<void> _selectBeadMode(int mode) async {
     if (_physics.beadMode == mode) return;
     setState(() => _physics.setBeadMode(mode));
-    await _storage.saveBeadMode(mode);
     await _pushWidgetSnapshot();
   }
 
@@ -948,7 +933,6 @@ class _TesbihScreenState extends State<TesbihScreen>
       _resetArmed = false;
     });
     await _storage.saveDhikr(fatima.id);
-    await _storage.saveBeadMode(33);
     await _pushWidgetSnapshot();
     final stage = TesbihatStage.forRound(nextRound);
     _showToast(
@@ -1015,11 +999,16 @@ class _TesbihScreenState extends State<TesbihScreen>
   void _enterPocketMode() {
     ImameToast.dismiss(immediate: true);
     _zenIdleTimer?.cancel();
+    _tilt.setActive(false);
+    _ticker?.stop();
     setState(() => _pocketMode = true);
   }
 
   void _exitPocketMode() {
     if (!_pocketMode) return;
+    _tilt.setActive(WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+    _lastTick = Duration.zero;
+    _ticker?.start();
     setState(() => _pocketMode = false);
   }
 
@@ -1138,7 +1127,10 @@ class _TesbihScreenState extends State<TesbihScreen>
         volumeKeyCountEnabled: _volumeKeyCountEnabled,
         lifetimeCount: _physics.lifetimeCount,
         dailyCounts: _dailyCounts,
-        onExportBackup: _storage.exportBackupJson,
+        onExportBackup: () async {
+          await _sync.drain();
+          return _storage.exportBackupJson();
+        },
         onImportBackup: (raw) async {
           try {
             // Runs on the counter write queue; in-memory state is replaced

@@ -226,6 +226,7 @@ class StorageService {
   static const _kDailyCounts = 'imame_daily_counts';
   static const _kDhikrHistory = 'imame_dhikr_history';
   static const _kFavorites = 'imame_favorites';
+  static const _kCounter = 'imame_counter_v2';
   static const _kWidgetTxn = 'imame_widget_txn';
 
   static String dateKey(DateTime dt) {
@@ -267,8 +268,12 @@ class StorageService {
       } catch (_) {}
     }
 
-    final dailyRaw = prefs.getString(_kDailyCounts);
-    final dailyMap = <String, int>{};
+    // Only read individual legacy keys before the first complete v2 write.
+    final snapshot = _readSnapshot(prefs);
+    final dailyRaw = snapshot == null ? prefs.getString(_kDailyCounts) : null;
+    final dailyMap = snapshot == null
+        ? <String, int>{}
+        : Map<String, int>.from(snapshot['dailyCounts'] as Map);
     if (dailyRaw != null && dailyRaw.isNotEmpty) {
       try {
         final decoded = json.decode(dailyRaw) as Map<String, dynamic>;
@@ -279,8 +284,10 @@ class StorageService {
     }
 
     final prunedDaily = pruneDailyCounts(dailyMap);
-    final historyRaw = prefs.getString(_kDhikrHistory);
-    DhikrHistory? history;
+    final historyRaw = snapshot == null ? prefs.getString(_kDhikrHistory) : null;
+    DhikrHistory? history = snapshot == null
+        ? null
+        : DhikrHistory.fromJson(snapshot['history']);
     if (historyRaw != null && historyRaw.isNotEmpty) {
       try {
         history = DhikrHistory.fromJson(json.decode(historyRaw));
@@ -292,10 +299,10 @@ class StorageService {
     return TesbihSavedState(
       themeId: prefs.getString(_kThemeId) ?? 'oltu',
       dhikrId: prefs.getString(_kDhikrId) ?? 'tesbihat',
-      beadMode: (prefs.getInt(_kBeadMode) ?? 33) == 99 ? 99 : 33,
-      beadCount: prefs.getInt(_kBeadCount) ?? 0,
-      roundCount: prefs.getInt(_kRoundCount) ?? 0,
-      lifetimeCount: prefs.getInt(_kLifetimeCount) ?? 0,
+      beadMode: (snapshot?['beadMode'] ?? prefs.getInt(_kBeadMode)) == 99 ? 99 : 33,
+      beadCount: snapshot == null ? prefs.getInt(_kBeadCount) ?? 0 : snapshot['beadCount'] as int,
+      roundCount: snapshot == null ? prefs.getInt(_kRoundCount) ?? 0 : snapshot['roundCount'] as int,
+      lifetimeCount: snapshot == null ? prefs.getInt(_kLifetimeCount) ?? 0 : snapshot['lifetimeCount'] as int,
       soundEnabled: prefs.getBool(_kSound) ?? true,
       hapticsEnabled: prefs.getBool(_kHaptics) ?? true,
       tapToCountEnabled: prefs.getBool(_kTapToCount) ?? true,
@@ -332,26 +339,31 @@ class StorageService {
     await prefs.setString(_kFavorites, FavoriteDesign.encodeList(favorites));
   }
 
-  Future<void> saveCounts(
-      int beadCount, int roundCount, int lifetimeCount) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_kBeadCount, beadCount);
-    await prefs.setInt(_kRoundCount, roundCount);
-    await prefs.setInt(_kLifetimeCount, lifetimeCount);
+  // Cache only the transaction number. Rapid taps need not decode 400 days
+  // of history just to carry the widget receipt into the next snapshot.
+  String? _lastRaw;
+  int? _lastTxn;
+
+  Map<String, dynamic>? _readSnapshot(SharedPreferences prefs) {
+    final raw = prefs.getString(_kCounter);
+    if (raw == null) return null;
+    final data = json.decode(raw) as Map<String, dynamic>;
+    _lastTxn = data['widgetTxn'] as int;
+    _lastRaw = raw;
+    return data;
   }
 
-  Future<void> saveDailyCounts(Map<String, int> dailyCounts) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _kDailyCounts,
-      json.encode(pruneDailyCounts(dailyCounts)),
-    );
+  int _receipt(SharedPreferences prefs) {
+    final raw = prefs.getString(_kCounter);
+    if (raw == null) return prefs.getInt(_kWidgetTxn) ?? 0;
+    if (!identical(raw, _lastRaw)) _readSnapshot(prefs);
+    return _lastTxn!;
   }
 
-  /// Persists one immutable counter snapshot using a single preferences
-  /// instance. Callers should serialize invocations when rapid updates are
-  /// possible so an older snapshot can never finish after a newer one.
+  /// CounterSync serializes writes. One key keeps the receipt together
+  /// with the exact counters and history it acknowledges.
   Future<void> saveCounterSnapshot({
+    int beadMode = 33,
     required int beadCount,
     required int roundCount,
     required int lifetimeCount,
@@ -359,37 +371,34 @@ class StorageService {
     DhikrHistory? history,
     int? widgetTxn,
   }) async {
-    final encodedDaily = json.encode(
-      pruneDailyCounts(Map<String, int>.from(dailyCounts)),
-    );
-    final encodedHistory =
-        history == null ? null : json.encode(history.toJson());
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_kBeadCount, beadCount);
-    await prefs.setInt(_kRoundCount, roundCount);
-    await prefs.setInt(_kLifetimeCount, lifetimeCount);
-    await prefs.setString(_kDailyCounts, encodedDaily);
-    if (encodedHistory != null) {
-      await prefs.setString(_kDhikrHistory, encodedHistory);
+    final txn = widgetTxn ?? _receipt(prefs);
+    final daily = pruneDailyCounts(dailyCounts);
+    final raw = json.encode({
+      'beadMode': beadMode,
+      'beadCount': beadCount,
+      'roundCount': roundCount,
+      'lifetimeCount': lifetimeCount,
+      'dailyCounts': daily,
+      'history': (history ?? DhikrHistory.migrateFromDaily(daily)).toJson(),
+      'widgetTxn': txn,
+    });
+    try {
+      if (!await prefs.setString(_kCounter, raw)) {
+        throw StateError('Counter write failed');
+      }
+    } catch (_) {
+      // SharedPreferences updates its memory cache before platform I/O.
+      // Never acknowledge a failed widget write based on that cache.
+      await prefs.reload();
+      rethrow;
     }
-    if (widgetTxn != null) await prefs.setInt(_kWidgetTxn, widgetTxn);
+    _lastRaw = raw;
+    _lastTxn = txn;
   }
 
-  /// Id of the last home-screen-widget claim already credited to the counters.
-  Future<int> loadLastWidgetTxn() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_kWidgetTxn) ?? 0;
-  }
-
-  Future<void> saveHistory(DhikrHistory history) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kDhikrHistory, json.encode(history.toJson()));
-  }
-
-  Future<void> saveBeadMode(int mode) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_kBeadMode, mode);
-  }
+  Future<int> loadLastWidgetTxn() async =>
+      _receipt(await SharedPreferences.getInstance());
 
   Future<void> saveTheme(String themeId) async {
     final prefs = await SharedPreferences.getInstance();
@@ -488,10 +497,6 @@ class StorageService {
   }
 
   Future<void> saveAll(TesbihSavedState state) async {
-    await saveCounts(state.beadCount, state.roundCount, state.lifetimeCount);
-    await saveDailyCounts(state.dailyCounts);
-    await saveHistory(state.history);
-    await saveBeadMode(state.beadMode);
     await saveTheme(state.themeId);
     await saveCraftVisuals(
       atmosphere: state.atmosphere,
@@ -516,6 +521,14 @@ class StorageService {
     );
     await saveEngraving(state.engraving);
     await saveFavorites(state.favorites);
+    await saveCounterSnapshot(
+      beadMode: state.beadMode,
+      beadCount: state.beadCount,
+      roundCount: state.roundCount,
+      lifetimeCount: state.lifetimeCount,
+      dailyCounts: state.dailyCounts,
+      history: state.history,
+    );
   }
 
   Future<String> exportBackupJson() async {

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'dhikr_history.dart';
 import 'home_widget_service.dart';
 import 'serial_task_queue.dart';
@@ -8,6 +6,7 @@ import 'storage_service.dart';
 /// One immutable copy of everything the counter persists.
 class CounterPersist {
   const CounterPersist({
+    required this.beadMode,
     required this.beadCount,
     required this.roundCount,
     required this.lifetimeCount,
@@ -15,6 +14,7 @@ class CounterPersist {
     required this.history,
   });
 
+  final int beadMode;
   final int beadCount;
   final int roundCount;
   final int lifetimeCount;
@@ -26,8 +26,8 @@ class CounterPersist {
 /// backup imports) so they can never overwrite each other out of order.
 ///
 /// * Snapshots are queued strictly in order.
-/// * [importBackup] runs on the same queue and bumps a generation token before
-///   and after, so snapshots of the pre-import in-memory state that were
+/// * [importBackup] runs on the same queue and bumps a generation token
+///   on success, so snapshots of the pre-import in-memory state that were
 ///   queued while the import was pending are dropped instead of overwriting
 ///   the freshly imported data.
 /// * Widget taps are claimed, credited and acknowledged in one queued step
@@ -41,19 +41,31 @@ class CounterSync {
   final HomeWidgetService homeWidget;
   final SerialTaskQueue _queue = SerialTaskQueue();
   int _generation = 0;
+  // A widget delta may already be visible when the platform write fails.
+  // Retry the same receipt without applying the delta a second time.
+  ({int txn, CounterPersist data})? _pending;
+
+  Future<void> _write(CounterPersist data) async {
+    final pending = _pending;
+    if (pending != null) _pending = (txn: pending.txn, data: data);
+    await storage.saveCounterSnapshot(
+      beadMode: data.beadMode,
+      beadCount: data.beadCount,
+      roundCount: data.roundCount,
+      lifetimeCount: data.lifetimeCount,
+      dailyCounts: data.dailyCounts,
+      history: data.history,
+      widgetTxn: pending?.txn,
+    );
+    _pending = null;
+  }
 
   /// Queues [data] for persisting (and the optional home screen widget push).
   Future<void> saveSnapshot(CounterPersist data, {WidgetSnapshot? widget}) {
     final generation = _generation;
     return _queue.add(() async {
       if (generation != _generation) return; // stale: a restore replaced it
-      await storage.saveCounterSnapshot(
-        beadCount: data.beadCount,
-        roundCount: data.roundCount,
-        lifetimeCount: data.lifetimeCount,
-        dailyCounts: data.dailyCounts,
-        history: data.history,
-      );
+      await _write(data);
       if (widget != null) await homeWidget.syncSnapshot(widget);
     });
   }
@@ -69,14 +81,12 @@ class CounterSync {
     void Function(TesbihSavedState restored)? adopt,
   }) async {
     final parsed = StorageService.parseBackupJson(rawJson);
-    _generation++; // drop snapshots of the old state queued from now on
     await _queue.add(() async {
-      try {
-        await storage.saveAll(parsed);
-        adopt?.call(parsed);
-      } finally {
-        _generation++; // drop anything queued while we were importing
-      }
+      final pending = _pending;
+      if (pending != null) await _write(pending.data);
+      await storage.saveAll(parsed);
+      _generation++;
+      adopt?.call(parsed);
     });
     return parsed;
   }
@@ -89,7 +99,7 @@ class CounterSync {
   /// before the acknowledge) is acknowledged again without being re-applied.
   /// Returns the number of taps credited.
   Future<int> consumeWidgetDelta(
-    FutureOr<CounterPersist> Function(int delta) apply,
+    CounterPersist Function(int delta) apply,
   ) async {
     var credited = 0;
     await _queue.add(() async {
@@ -102,15 +112,14 @@ class CounterSync {
           await homeWidget.ackPendingDelta(claim.txn);
           continue;
         }
-        final data = await apply(claim.delta);
-        await storage.saveCounterSnapshot(
-          beadCount: data.beadCount,
-          roundCount: data.roundCount,
-          lifetimeCount: data.lifetimeCount,
-          dailyCounts: data.dailyCounts,
-          history: data.history,
-          widgetTxn: claim.txn,
-        );
+        if (_pending?.txn != claim.txn) {
+          final data = apply(claim.delta);
+          // The callback includes all taps up to this point. Older snapshots
+          // queued while the native claim was pending must not overwrite it.
+          _generation++;
+          _pending = (txn: claim.txn, data: data);
+        }
+        await _write(_pending!.data);
         await homeWidget.ackPendingDelta(claim.txn);
         credited += claim.delta;
       }

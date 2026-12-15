@@ -22,3 +22,15 @@ flutter test
 ## İkonlar
 Ana görsel `assets/branding/app_icon_master.png`; tüm iOS / Android / Web ikonları
 `py -3 tools/build_app_icons.py` ile yeniden üretilir.
+
+## Sayaç verileri
+
+Uygulamanın görünen adı TesbihEl, Flutter paket adı `tesbih_3d` ve depo adı `imame` olarak kullanılır. Mevcut kurulumlarla uyumluluk için paket kimlikleri ve yedek etiketi korunur.
+
+İlk başarılı kayıttan sonra tane modu, sayaçlar, geçmiş ve ana ekran widget işlem numarası tek bir `imame_counter_v2` değerinden okunur. Eski sürüme dönüşte bu değişiklikler görünmez. Sürüm değiştirmeden önce JSON yedeği alın. Widget işlem numarası cihaza özeldir ve başka bir cihazdan içe aktarılmaz.
+
+## Android imzalama
+
+`android/key.properties.example` dosyasını `android/key.properties` olarak kopyalayın ve kendi yayın anahtarınızın bilgilerini girin. `storeFile` mutlak yol veya android klasörüne göre bir yol olabilir. Anahtar dosyasını ve parolaları Git'e eklemeyin.
+
+`flutter build appbundle --release` için imza ayarları zorunludur. GitHub Actions her çalışmada geçici bir sertifika üretir. CI APK dosyası mağaza dağıtımına uygun değildir. Farklı CI çalışmaları birbirinin üzerine kurulamaz.

@@ -43,12 +43,42 @@ String backup({int bead = 5, int round = 1, int life = 500}) =>
     '"lifetimeCount":$life,"dhikrHistory":{"days":{"2026-12-01":{"a":$life}}}}';
 
 CounterPersist persist(int life, {String id = 'x'}) => CounterPersist(
+      beadMode: 33,
       beadCount: life % 33,
       roundCount: life ~/ 33,
       lifetimeCount: life,
       dailyCounts: const {},
       history: DhikrHistory.empty.record(id, DateTime(2026, 12, 1), amount: life),
     );
+
+class FailOnceStorage extends StorageService {
+  bool fail = true;
+
+  @override
+  Future<void> saveCounterSnapshot({
+    int beadMode = 33,
+    required int beadCount,
+    required int roundCount,
+    required int lifetimeCount,
+    required Map<String, int> dailyCounts,
+    DhikrHistory? history,
+    int? widgetTxn,
+  }) async {
+    if (fail) {
+      fail = false;
+      throw StateError('disk full');
+    }
+    await super.saveCounterSnapshot(
+      beadMode: beadMode,
+      beadCount: beadCount,
+      roundCount: roundCount,
+      lifetimeCount: lifetimeCount,
+      dailyCounts: dailyCounts,
+      history: history,
+      widgetTxn: widgetTxn,
+    );
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -96,6 +126,48 @@ void main() {
       await sync.saveSnapshot(persist(8));
       expect((await StorageService().load()).lifetimeCount, 8);
     });
+  });
+
+  test('legacy receipt survives new writes and backup import', () async {
+    SharedPreferences.setMockInitialValues({
+      'imame_widget_txn': 42,
+      'imame_lifetime_count': 17,
+    });
+    final sync = CounterSync();
+    expect((await sync.storage.load()).lifetimeCount, 17);
+    await sync.saveSnapshot(persist(18));
+    expect((await StorageService().load()).lifetimeCount, 18);
+    expect(await StorageService().loadLastWidgetTxn(), 42);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys().difference({'imame_widget_txn', 'imame_lifetime_count'}).length, 1);
+    await sync.importBackup(backup());
+    expect(await StorageService().loadLastWidgetTxn(), 42);
+    expect((await StorageService().load()).lifetimeCount, 500);
+  });
+
+  test('tap during widget claim cannot overwrite the combined count', () async {
+    final sync = CounterSync();
+    native.tap(2);
+    final claim = sync.consumeWidgetDelta((d) => persist(1 + d));
+    final tap = sync.saveSnapshot(persist(1));
+    await Future.wait([claim, tap]);
+    expect((await sync.storage.load()).lifetimeCount, 3);
+    expect(await sync.storage.loadLastWidgetTxn(), 1);
+  });
+
+  test('failed write retries the same claim without double credit', () async {
+    final sync = CounterSync(storage: FailOnceStorage());
+    native.tap(3);
+    var count = 0;
+    CounterPersist apply(int delta) => persist(count += delta);
+    await expectLater(sync.consumeWidgetDelta(apply), throwsStateError);
+    expect(native.acks, 0);
+    expect(await sync.storage.loadLastWidgetTxn(), 0);
+    await sync.consumeWidgetDelta(apply);
+    expect(count, 3);
+    expect(native.acks, 1);
+    expect((await sync.storage.load()).lifetimeCount, 3);
+    expect(await sync.storage.loadLastWidgetTxn(), 1);
   });
 
   group('home screen widget taps', () {

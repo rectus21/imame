@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tesbih_3d/services/storage_service.dart';
 
 import 'support/screen_harness.dart';
 
@@ -24,9 +24,9 @@ void main() {
       await tester.tapAt(const Offset(195, 400));
       await h.settle();
       expect(shownCount(tester), 11);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getInt('imame_bead_count'), 11);
-      expect(prefs.getInt('imame_lifetime_count'), 1);
+      final saved = await StorageService().load();
+      expect(saved.beadCount, 11);
+      expect(saved.lifetimeCount, 1);
     });
 
     screenTest('first tap right after closing a sheet counts',

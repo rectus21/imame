@@ -81,14 +81,7 @@ class ScreenHarness {
       );
       await tester.pump(const Duration(milliseconds: 40));
     }
-    _drainExpected();
-  }
-
-  void _drainExpected() {
-    Object? e;
-    do {
-      e = tester.takeException();
-    } while (e != null);
+    expect(tester.takeException(), isNull);
   }
 
   Future<void> tapCanvas() async {

@@ -99,7 +99,9 @@ class _DhikrPickerSheetState extends State<DhikrPickerSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ImameSheetTheme.grabHandle(),
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     s.dhikrTitle,
@@ -110,7 +112,6 @@ class _DhikrPickerSheetState extends State<DhikrPickerSheet> {
                       color: accent,
                     ),
                   ),
-                  const Spacer(),
                   TextButton.icon(
                     onPressed: () => setState(() => _showAddForm = !_showAddForm),
                     icon: Icon(
@@ -332,15 +333,15 @@ class _DhikrPickerSheetState extends State<DhikrPickerSheet> {
                         ),
                         if (item.arabic.isNotEmpty) ...[
                           const SizedBox(width: 10),
-                          Text(
-                            item.arabic,
-                            textDirection: TextDirection.rtl,
-                            style: TextStyle(
-                              fontFamily: 'Amiri',
-                              fontSize: 17,
-                              color: active
-                                  ? accent
-                                  : ImameSheetTheme.ivoryInk,
+                          Flexible(
+                            child: Text(
+                              item.arabic,
+                              textDirection: TextDirection.rtl,
+                              style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 17,
+                                color: active ? accent : ImameSheetTheme.ivoryInk,
+                              ),
                             ),
                           ),
                         ],

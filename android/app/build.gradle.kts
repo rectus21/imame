@@ -1,4 +1,3 @@
-import java.io.FileInputStream
 import java.util.Properties
 
 plugins {
@@ -7,11 +6,24 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-val hasReleaseKeystore = keystorePropertiesFile.exists()
-if (hasReleaseKeystore) {
-    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+val releaseKeys = Properties()
+val keyFile = rootProject.file("key.properties")
+if (keyFile.isFile) {
+    keyFile.inputStream().use { releaseKeys.load(it) }
+}
+val signingReady = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+    .all { !releaseKeys.getProperty(it).isNullOrBlank() }
+
+// Keep IDE sync and debug builds usable without production secrets.
+val requireReleaseKeys = tasks.register("requireReleaseKeys") {
+    doLast {
+        check(signingReady) {
+            "Release signing requires android/key.properties. See android/key.properties.example."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(requireReleaseKeys)
 }
 
 android {
@@ -33,19 +45,19 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseKeystore) {
+        if (signingReady) {
             create("release") {
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
-                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = releaseKeys.getProperty("keyAlias")
+                keyPassword = releaseKeys.getProperty("keyPassword")
+                storeFile = rootProject.file(releaseKeys.getProperty("storeFile"))
+                storePassword = releaseKeys.getProperty("storePassword")
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

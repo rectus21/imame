@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tesbih_3d/services/storage_service.dart';
 import 'package:tesbih_3d/models/engraving_config.dart';
 import 'package:tesbih_3d/models/favorite_design.dart';
 import 'package:tesbih_3d/models/tesbih_theme.dart';
@@ -39,11 +39,12 @@ void main() {
       await h.boot(prefs: mode99Prefs());
       expect(shownCount(tester), 53);
       expect(acked, 1);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getInt('imame_bead_count'), 53);
-      expect(prefs.getInt('imame_lifetime_count'), 53);
-      expect(prefs.getInt('imame_widget_txn'), 1);
-      expect(prefs.getString('imame_dhikr_history'), contains('"salavat":3'));
+      final saved = await StorageService().load();
+      expect(saved.beadMode, 99);
+      expect(saved.beadCount, 53);
+      expect(saved.lifetimeCount, 53);
+      expect(await StorageService().loadLastWidgetTxn(), 1);
+      expect(saved.history.days.values.single['salavat'], 3);
     });
   });
 

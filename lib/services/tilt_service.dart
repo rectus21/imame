@@ -8,6 +8,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 class TiltService {
   StreamSubscription<AccelerometerEvent>? _sub;
   bool _enabled = true;
+  bool _active = false;
 
   double _targetX = 0.0;
   double _targetY = 0.0;
@@ -30,6 +31,7 @@ class TiltService {
 
   void setEnabled(bool value) {
     _enabled = value;
+    _updateSubscription();
     if (!value) {
       _targetX = 0.0;
       _targetY = 0.0;
@@ -38,15 +40,25 @@ class TiltService {
     }
   }
 
-  void start() {
+  void setActive(bool active) {
+    _active = active;
+    _updateSubscription();
+  }
+
+  void _updateSubscription() {
     if (kIsWeb) return;
-    try {
+    if (!_active || !_enabled) {
       _sub?.cancel();
+      _sub = null;
+      return;
+    }
+    if (_sub != null) return;
+    try {
       _sub = accelerometerEventStream(
         samplingPeriod: SensorInterval.uiInterval,
       ).listen(
         (event) {
-          if (!_enabled) return;
+          if (!_active || !_enabled) return;
           // Normalize standard gravity (-9.8..9.8) into bounded studio offset
           _targetX = (-event.x / 9.81).clamp(-0.35, 0.35);
           _targetY = ((event.y - 4.5) / 9.81).clamp(-0.35, 0.35);

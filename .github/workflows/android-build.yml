@@ -47,12 +47,35 @@ jobs:
       - name: Run unit & widget tests
         run: flutter test
 
-      - name: Build Android release APK
+      - name: Verify unsigned release is blocked
+        run: |
+          if flutter build apk --release > "$RUNNER_TEMP/signing-check.log" 2>&1; then
+            echo "Expected missing release credentials to block the build"
+            exit 1
+          fi
+          grep -F 'Release signing requires android/key.properties' "$RUNNER_TEMP/signing-check.log" || {
+            cat "$RUNNER_TEMP/signing-check.log"
+            exit 1
+          }
+
+      # No store credentials on pull requests. Verify R8 and release packaging
+      # with a disposable CI certificate, never the developer debug key.
+      - name: Create disposable signing key for CI
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keyalg RSA -keysize 2048 \
+            -keystore "$RUNNER_TEMP/ci.p12" -alias ci -validity 2 \
+            -storepass "$password" -dname "CN=TesbihEl CI only"
+          printf 'storeFile=%s/ci.p12\nkeyAlias=ci\nstorePassword=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP" "$password" "$password" > android/key.properties
+
+      - name: Build CI-only release APK
         run: flutter build apk --release
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: TesbihEl-android-release-apk
+          name: TesbihEl-android-ci-only-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error

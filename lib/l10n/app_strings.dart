@@ -21,6 +21,9 @@ class AppStrings {
   String get appTitle => 'TesbihEl';
   String get loadingLabel =>
       isTr ? 'TESBİH HAZIRLANIYOR' : 'PREPARING TASBEEH';
+  String get counterSaveError => isTr
+      ? 'Sayaç kaydedilemedi. Son değişiklikler kaybolabilir.'
+      : 'Could not save the counter. Recent changes may be lost.';
   String get roundUnit => isTr ? 'TUR' : 'ROUND';
 
   // Camera modes
